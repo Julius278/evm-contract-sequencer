@@ -14,7 +14,7 @@ The business options are defined **by the contracts only**. Backend and frontend
 knowledge: the backend passes the XML through, the frontend displays it.
 
 **Integrate it into your application:** see [docs/INTEGRATION.md](docs/INTEGRATION.md). It covers the Maven
-dependency, deployment, and the AI skill that writes the workflow XML for your contract.
+dependency, deployment, and the AI skill that helps any AI assistant write the workflow XML for your contract.
 
 ## Modules
 
@@ -23,7 +23,7 @@ dependency, deployment, and the AI skill that writes the workflow XML for your c
 | [`sequencer-contracts`](sequencer-contracts) | Maven `evm-contract-sequencer-contracts`, npm `evm-contract-sequencer` | yes | `IContractSequencer`, `ContractSequencer`, `SequencerXmlRenderer`, `ISequencerXmlRenderer`, `ISequencerReference` (Solidity); web3j wrappers; Java `SequencerDeployer` / `WorkflowXmlParser` / `WorkflowPublisher`; JS `loadWorkflow` / `publishWorkflow`; CLI `sequencer-validate-workflow` |
 | [`sequencer-spring-boot-starter`](sequencer-spring-boot-starter) | Maven `evm-contract-sequencer-spring-boot-starter` | yes | auto-configuration: REST endpoints `/api/contracts/{product}/steps`, `/sequencer`, `/api/calldata`; `SequencerClient` |
 | [`sequencer-demo`](sequencer-demo) | not published | example | SmartBond (ERC-6123 / `ISDC`) product, factory, settlement token; workflow XMLs; demo wallet endpoints; frontend; Hardhat tests and deployment scripts |
-| [`.claude/skills/sequencer-workflow-xml`](.claude/skills/sequencer-workflow-xml) | Claude skill | yes | generates and validates the workflow XML for a Solidity state-machine contract |
+| [`.claude/skills/sequencer-workflow-xml`](.claude/skills/sequencer-workflow-xml) | AI skill (plain Markdown, usable with any AI assistant; Claude Code loads it directly) | yes | instructions to generate and validate the workflow XML for a Solidity state-machine contract |
 
 ## Architecture
 
