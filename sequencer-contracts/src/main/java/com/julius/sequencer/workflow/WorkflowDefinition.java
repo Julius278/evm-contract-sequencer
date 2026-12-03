@@ -22,8 +22,19 @@ public record WorkflowDefinition(
 	public record Role(String name, Condition condition) {
 	}
 
+	/** @param api optional API endpoint offered in addition to the transaction (null = none) */
 	public record Step(String id, String label, String transact, List<Param> params, List<String> from, String to,
-			List<String> roles, boolean optional, List<Condition> guards) {
+			List<String> roles, boolean optional, List<Condition> guards, Api api) {
+	}
+
+	/**
+	 * Optional API endpoint of a step.
+	 *
+	 * @param method HTTP method (GET, POST, PUT, PATCH, DELETE)
+	 * @param url    URL template; placeholders {target}, {caller} and api parameter names
+	 * @param params own parameters, may differ from those of the transaction
+	 */
+	public record Api(String method, String url, String description, List<Param> params) {
 	}
 
 	/**

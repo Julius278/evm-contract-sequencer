@@ -43,6 +43,14 @@ contract ContractSequencer is IContractSequencer {
         bool optional;            // optional actions are listed but never proposed as next step
         Param[] params;
         Condition[] guards;
+        Api api;
+    }
+
+    struct Api {
+        string method;            // empty = no API endpoint
+        string url;
+        string description;
+        Param[] params;
     }
 
     struct Workflow {
@@ -58,7 +66,7 @@ contract ContractSequencer is IContractSequencer {
     }
 
 
-    string public constant VERSION = "1.4.0";
+    string public constant VERSION = "1.5.0";
 
     address public owner;
     address public xmlRenderer;
@@ -148,6 +156,14 @@ contract ContractSequencer is IContractSequencer {
         }
         for (uint256 i = 0; i < input.guards.length; i++) {
             _store(step.guards.push(), input.guards[i]);
+        }
+        if (bytes(input.api.method).length > 0) {
+            step.api.method = input.api.method;
+            step.api.url = input.api.url;
+            step.api.description = input.api.description;
+            for (uint256 i = 0; i < input.api.params.length; i++) {
+                _storeParam(step.api.params.push(), input.api.params[i]);
+            }
         }
     }
 
@@ -317,13 +333,19 @@ contract ContractSequencer is IContractSequencer {
             s.guardsSatisfied = s.guardsSatisfied && s.guards[g].satisfied;
         }
         s.enabled = s.guardsSatisfied && (!s.roleChecked || s.roleSatisfied);
-        s.params = _evaluateParams(step, target, caller);
+        s.params = _evaluateParams(step.params, target, caller);
+        if (bytes(step.api.method).length > 0) {
+            s.api.method = step.api.method;
+            s.api.url = step.api.url;
+            s.api.description = step.api.description;
+            s.api.params = _evaluateParams(step.api.params, target, caller);
+        }
     }
 
-    function _evaluateParams(Step storage step, address target, address caller) internal view returns (ParamResult[] memory params) {
-        params = new ParamResult[](step.params.length);
-        for (uint256 i = 0; i < step.params.length; i++) {
-            Param storage p = step.params[i];
+    function _evaluateParams(Param[] storage list, address target, address caller) internal view returns (ParamResult[] memory params) {
+        params = new ParamResult[](list.length);
+        for (uint256 i = 0; i < list.length; i++) {
+            Param storage p = list[i];
             params[i].paramType = p.paramType;
             params[i].name = p.name;
             params[i].description = p.description;

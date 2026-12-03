@@ -74,13 +74,18 @@ only names the contract, find the file. If an ABI or a Hardhat artifact exists, 
      read from the product when the transaction is encoded.
    - No source = user input; say in `description` what to enter (sign conventions, units).
 
-6. **Write the XML.**
+6. **API endpoints (optional).** If the business process also offers an HTTP API for a step (e.g. an
+   onboarding, booking or approval system), add `<wf:api method url description>` with its own `wf:param`
+   list. Its parameters may differ from the transaction parameters. Only add it when the user names such an
+   API or it is documented next to the contract; never invent URLs.
+
+7. **Write the XML.**
    - File name: `<id>-workflow.xml`.
    - Start with a header comment naming the contract (file, version or commit if known).
    - `id` is lower-case-with-dashes, `name` is human readable, labels are short imperative phrases.
    - Follow `references/workflow-format.md` exactly. Do not invent elements or attributes.
 
-7. **Validate.** Run the validator if the npm package `evm-contract-sequencer` is available:
+8. **Validate.** Run the validator if the npm package `evm-contract-sequencer` is available:
    ```bash
    npx sequencer-validate-workflow path/to/<id>-workflow.xml --abi path/to/artifact-or-abi.json
    ```
@@ -91,7 +96,7 @@ only names the contract, find the file. If an ABI or a Hardhat artifact exists, 
    - Fix every error. Check every "non-final states without steps" note: it is either a transient state
      (document it in a comment) or a missing step.
 
-8. **Report to the user**, briefly:
+9. **Report to the user**, briefly:
    - Mapping table: state → steps (role, guards).
    - **Gaps:** views or getters the contract needs for a complete workflow, each as a ready-to-paste
      Solidity snippet, plus a sentence on why it is needed. Typical gaps:

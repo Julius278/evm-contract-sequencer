@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import com.julius.sequencer.client.ChainException;
 
 /** Error responses of the sequencer endpoints only; does not affect the rest of the application. */
-@RestControllerAdvice(assignableTypes = SequencerController.class)
+@RestControllerAdvice(assignableTypes = { SequencerController.class, SequencerCalldataController.class })
 public class SequencerApiExceptionHandler {
 
 	@ExceptionHandler(IllegalArgumentException.class)

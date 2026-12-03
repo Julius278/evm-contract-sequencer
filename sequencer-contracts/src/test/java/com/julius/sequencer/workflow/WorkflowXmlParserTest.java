@@ -79,8 +79,36 @@ class WorkflowXmlParserTest {
 		String selector = org.web3j.crypto.Hash.sha3String(
 				"defineWorkflow((string,string,bytes4,string,string[],uint256,(string,(bytes4,uint8,uint256,uint8,uint8,uint256,string,string))[],"
 						+ "(string,string,string,uint256,uint8,uint256,bool,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool)[],"
-						+ "(bytes4,uint8,uint256,uint8,uint8,uint256,string,string)[])[]))").substring(0, 10);
+						+ "(bytes4,uint8,uint256,uint8,uint8,uint256,string,string)[],"
+						+ "(string,string,string,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool)[]))[]))").substring(0, 10);
 		assertThat(data).startsWith(selector);
+	}
+
+	@Test
+	void parsesTheOptionalApiEndpointOfAStep() throws Exception {
+		WorkflowDefinition wf = smartBond();
+		var subscribe = wf.steps().stream().filter(s -> s.id().equals("subscribe")).findFirst().orElseThrow();
+		var api = subscribe.api();
+		assertThat(api.method()).isEqualTo("POST");
+		assertThat(api.url()).isEqualTo("/api/demo/onboarding/{target}/investors/{caller}/subscription-requests");
+		assertThat(api.params()).extracting(WorkflowDefinition.Param::name).containsExactly("notional", "email", "securityId");
+		assertThat(api.params().get(2).call()).isEqualTo("securityId()(string)");
+		assertThat(wf.steps().stream().filter(s -> s.id().equals("redeem")).findFirst().orElseThrow().api()).isNull();
+
+		ContractSequencer.StepInput encoded = WorkflowPublisher.toContract(wf, subscribe);
+		assertThat(encoded.api.method).isEqualTo("POST");
+		assertThat(encoded.api.params).hasSize(3);
+
+		assertThatThrownBy(() -> parse("""
+				<wf:state evmstate:call="state()(uint8)"><wf:value index="0" name="A"/></wf:state>
+				<wf:steps><wf:step id="s" from="A" to="A" transact="go()">
+				<wf:api method="POST" url="/x/{target}/{unknown}"/></wf:step></wf:steps>"""))
+				.hasMessageContaining("placeholder {unknown}");
+		assertThatThrownBy(() -> parse("""
+				<wf:state evmstate:call="state()(uint8)"><wf:value index="0" name="A"/></wf:state>
+				<wf:steps><wf:step id="s" from="A" to="A" transact="go()">
+				<wf:api method="FETCH" url="/x"/></wf:step></wf:steps>"""))
+				.hasMessageContaining("api method must be one of");
 	}
 
 	@Test

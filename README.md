@@ -91,6 +91,9 @@ The definition is published with as few transactions as possible, usually **one*
 complete workflow). The publishers estimate the gas first and split large workflows automatically
 (`addSteps`), so they cannot run out of gas.
 
+A step can additionally offer an **API endpoint** (`<wf:api method url>` with its own parameters), e.g. an
+issuer's onboarding API. It appears as `<seq:api>` in the XML and is called by the frontend.
+
 Full format: [`skills/sequencer-workflow-xml/references/workflow-format.md`](skills/sequencer-workflow-xml/references/workflow-format.md).
 Examples: [`sequencer-demo/workflows`](sequencer-demo/workflows).
 
@@ -116,10 +119,10 @@ function sequencer() external view returns (address);
 | GET | `/api/contracts/{product}/steps?caller=&onlyEnabled=&registry=&sequencer=` | XML from `sequencer.evaluateXml`, unchanged. `sequencer=` asks that sequencer directly (e.g. obtained from a registry via the factory); `sequencer` together with `registry` is rejected (400). `onlyEnabled=true` leaves out steps the caller cannot execute right now. |
 | GET | `/api/contracts/{product}/sequencer` | sequencer of the product (optional `?registry=0x…`) |
 | GET | `/api/registries/{registry}/sequencer-of/{target}` | sequencer an `ISequencerRegistry` names for the target |
-| POST | `/api/calldata` | `{to, transact, args}` → `{data}` for the wallet; reference arguments are read from `to` |
+| POST | `/api/calldata` | `{to, transact, args}` → `{data}` for the wallet; reference arguments are read from `to`. Off by default (security): `sequencer.api.calldata-enabled=true` to register it, or implement your own endpoint with the `TransactionEncoder` bean |
 
 Demo module only: `GET /api/demo/accounts`, `/api/demo/deployment`, `/api/demo/time`,
-`POST /api/demo/transactions` (signs with development keys), `POST /api/demo/advance-time?seconds=`.
+`POST /api/demo/transactions` (signs with development keys), `POST /api/demo/advance-time?seconds=`, and the simulated onboarding API `POST /api/demo/onboarding/{target}/investors/{investor}/subscription-requests`.
 
 ## Build and tests
 
@@ -128,7 +131,7 @@ Prerequisites: Java 21, Maven, Node.js/npm. Built with Spring Boot 4.2 and web3j
 ```bash
 mvn install                                   # all modules (the demo runs npm install itself)
 cd sequencer-demo
-npm test                                      # Hardhat: product, sequencer, XML rendering, contract sizes (43 tests)
+npm test                                      # Hardhat: product, sequencer, XML rendering, contract sizes (44 tests)
 npm run node                                  # local chain (separate terminal)
 npm run deploy:demo                           # deployment -> sequencer-demo/target/demo-deployment.json
 cd .. && SEQUENCER_IT_RPC_URL=http://127.0.0.1:8545 mvn test   # + integration tests against the chain
@@ -161,8 +164,8 @@ Current sizes:
 
 | Contract | Size |
 |---|---|
-| ContractSequencer | 16.4 KiB |
-| SequencerXmlRenderer | 13.1 KiB |
+| ContractSequencer | 17.3 KiB |
+| SequencerXmlRenderer | 14.2 KiB |
 | SmartBond | 14.6 KiB |
 | SequencerRegistry | 1.4 KiB |
 | Factory | 2.1 KiB |

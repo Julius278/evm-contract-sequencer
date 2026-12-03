@@ -20,7 +20,7 @@ import "./ISequencerXmlRenderer.sol";
  */
 contract SequencerXmlRenderer is ISequencerXmlRenderer {
 
-    string public constant VERSION = "1.1.0";
+    string public constant VERSION = "1.2.0";
 
     bytes16 private constant HEX = "0123456789abcdef";
 
@@ -78,7 +78,10 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
             '" optional="', _bool(s.optional), '">\n'
         );
         for (uint256 i = 0; i < s.params.length; i++) {
-            out = string.concat(out, _param(s.params[i]));
+            out = string.concat(out, _param(s.params[i], "            "));
+        }
+        if (bytes(s.api.method).length > 0) {
+            out = string.concat(out, _api(s.api));
         }
         if (s.allowedRoles.length > 0) {
             string memory roles = "";
@@ -96,10 +99,22 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
         out = string.concat(out, '        </seq:step>\n');
     }
 
-    function _param(IContractSequencer.ParamResult memory p) internal pure returns (string memory) {
+    /// @dev optional API endpoint of the step, in addition to the transaction, with its own parameters
+    function _api(IContractSequencer.ApiResult memory a) internal pure returns (string memory out) {
+        out = string.concat('            <seq:api method="', _esc(a.method), '" url="', _esc(a.url), '"',
+            bytes(a.description).length > 0 ? string.concat(' description="', _esc(a.description), '"') : "",
+            a.params.length == 0 ? "/>\n" : ">\n");
+        if (a.params.length == 0) return out;
+        for (uint256 i = 0; i < a.params.length; i++) {
+            out = string.concat(out, _param(a.params[i], "                "));
+        }
+        out = string.concat(out, '            </seq:api>\n');
+    }
+
+    function _param(IContractSequencer.ParamResult memory p, string memory indent) internal pure returns (string memory) {
         bool read = bytes(p.source).length > 0 && keccak256(bytes(p.source)) != keccak256("constant");
         string memory attrs = string.concat(
-            '            <seq:param type="', _esc(p.paramType), '" name="', _esc(p.name), '"',
+            indent, '<seq:param type="', _esc(p.paramType), '" name="', _esc(p.name), '"',
             read ? string.concat(' evmstate:call="', _esc(p.source), '"') : "",
             p.byReference ? ' reference="true"' : "",
             p.hasValue ? string.concat(' value="', _esc(_decode(p.paramType, p.value)), '"') : ""

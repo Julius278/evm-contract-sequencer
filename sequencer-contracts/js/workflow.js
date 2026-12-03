@@ -13,6 +13,7 @@ const OperandKind = { Constant: 0, Caller: 1, Now: 2 };
 const SourceKind = { None: 0, Constant: 1, Read: 2 };
 
 const ARRAYS = new Set(["wf:value", "wf:role", "wf:step", "wf:param", "wf:guard"]);
+const NO_API = { method: "", url: "", description: "", params: [] };
 
 function parseCall(call) {
   const m = /^(\w+)\(([^()]*)\)\(([^()]*)\)$/.exec(call || "");
@@ -72,6 +73,22 @@ function parseParam(node) {
   return param;
 }
 
+const API_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
+
+/** Optional API endpoint of a step: method, URL template ({target}, {caller}, {apiParamName}), own parameters. */
+function parseApi(node, stepId) {
+  const method = String(node["@_method"] || "").toUpperCase();
+  if (!API_METHODS.has(method)) throw new Error(`Step ${stepId}: api method must be one of ${[...API_METHODS].join(", ")}`);
+  const url = node["@_url"];
+  if (!url) throw new Error(`Step ${stepId}: api needs a url`);
+  const params = (node["wf:param"] || []).map(parseParam);
+  const names = new Set(["target", "caller", ...params.map((p) => p.name)]);
+  for (const m of url.matchAll(/\{([^}]*)\}/g)) {
+    if (!names.has(m[1])) throw new Error(`Step ${stepId}: api url placeholder {${m[1]}} is neither target, caller nor an api parameter`);
+  }
+  return { method, url, description: node["@_description"] || "", params };
+}
+
 function parseCondition(node) {
   const call = node["@_evmstate:call"];
   const { selector, inputs } = parseCall(call);
@@ -121,7 +138,8 @@ function parseWorkflow(xml) {
     toState: stateIndex(s["@_to"]),
     roleMask: (s["@_roles"] ? s["@_roles"].split(/\s+/) : []).reduce((m, n) => m | (1n << BigInt(roleIndex(n))), 0n),
     optional: s["@_optional"] === "true",
-    guards: (s["wf:guard"] || []).map(parseCondition)
+    guards: (s["wf:guard"] || []).map(parseCondition),
+    api: s["wf:api"] ? parseApi(s["wf:api"], s["@_id"]) : null
   }));
   for (const s of steps) {
     const m = /^\w+\(([^()]*)\)$/.exec(s.transact || "");
@@ -161,7 +179,7 @@ function toWorkflowInput(wf, steps = wf.steps) {
 function toStepInput(s) {
   return {
     id: s.id, label: s.label, transact: s.transact, fromStateMask: s.fromStateMask, toState: s.toState,
-    roleMask: s.roleMask, optional: s.optional, params: s.params, guards: s.guards
+    roleMask: s.roleMask, optional: s.optional, params: s.params, guards: s.guards, api: s.api || NO_API
   };
 }
 

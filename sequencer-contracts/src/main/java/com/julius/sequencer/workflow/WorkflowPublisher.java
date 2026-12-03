@@ -210,10 +210,15 @@ public class WorkflowPublisher {
 	}
 
 	static ContractSequencer.StepInput toContract(WorkflowDefinition wf, Step step) {
+		WorkflowDefinition.Api api = step.api();
+		ContractSequencer.ApiInput apiInput = api == null
+				? new ContractSequencer.ApiInput("", "", "", List.of())
+				: new ContractSequencer.ApiInput(api.method(), api.url(), api.description(),
+						api.params().stream().map(WorkflowPublisher::toContract).toList());
 		return new ContractSequencer.StepInput(step.id(), step.label(), step.transact(), wf.fromStateMask(step),
 				BigInteger.valueOf(wf.stateIndex(step.to())), wf.roleMask(step), step.optional(),
 				step.params().stream().map(WorkflowPublisher::toContract).toList(),
-				step.guards().stream().map(WorkflowPublisher::toContract).toList());
+				step.guards().stream().map(WorkflowPublisher::toContract).toList(), apiInput);
 	}
 
 	static ContractSequencer.Condition toContract(Condition c) {

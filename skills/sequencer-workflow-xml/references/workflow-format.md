@@ -70,7 +70,8 @@ Attributes as for conditions (below) plus `name` and optional `description`.
 | `optional` | no | `true`: listed and executable, but never proposed as next step |
 | `transact` | yes | canonical signature of the function to send, e.g. `confirmTrade(address,string,int256,int256,string)` |
 
-Children: `wf:param` (exactly one per input of `transact`, same order and types), `wf:guard` (0..n).
+Children: `wf:param` (exactly one per input of `transact`, same order and types), `wf:guard` (0..n),
+`wf:api` (0..1).
 
 Steps are evaluated in document order. The **next step** is the first step that is enabled for the caller
 and not optional. A step is enabled if all guards are satisfied and (if a caller is given) one of its
@@ -100,6 +101,26 @@ roles is satisfied.
 
 No `evmstate:call` and no `value` = user input.
 
+### `wf:api` (inside `wf:step`, optional)
+An HTTP endpoint offered **in addition** to the transaction, e.g. an issuer's onboarding or a booking
+system. The frontend shows and calls it; the sequencer only describes it.
+
+| Attribute / child | Required | Meaning |
+|---|---|---|
+| `method` | yes | `GET`, `POST`, `PUT`, `PATCH` or `DELETE` |
+| `url` | yes | URL template; placeholders `{target}` (product), `{caller}` (account asking) and `{name}` of an API parameter (path parameter); others are rejected |
+| `description` | recommended | what the API does, shown to the user |
+| `wf:param` | 0..n | the API's own parameters, same attributes and sources as for the transaction (`evmstate:call`, `arg`, `value`, `reference`); they may differ from the transaction parameters (more or fewer) |
+
+```xml
+<wf:api method="POST" url="/api/onboarding/{target}/investors/{caller}/subscription-requests"
+        description="Request the subscription via the issuer's onboarding (KYC)">
+    <wf:param type="uint256" name="notional" description="Notional to subscribe"/>
+    <wf:param type="string" name="email" description="Contact e-mail"/>
+    <wf:param type="string" name="securityId" evmstate:call="securityId()(string)"/>
+</wf:api>
+```
+
 ## Validation rules (enforced by the JS and Java parsers)
 
 - Root element `wf:workflow` in the `wf` namespace.
@@ -108,6 +129,7 @@ No `evmstate:call` and no `value` = user input.
 - Roles and guards: read returns exactly one 32-byte type; `arg` present exactly when the read has one input.
 - Params: types and order equal the inputs of `transact`; a read's return type equals the param type;
   `reference="true"` needs an argument-free `evmstate:call`.
+- `wf:api`: method from the list above, non-empty `url`, placeholders only `{target}`, `{caller}` or API parameter names.
 
 ## Result (what the sequencer returns for this definition)
 
@@ -125,6 +147,7 @@ No `evmstate:call` and no `value` = user input.
             <seq:param type="uint256" name="limit">Upper limit in token units</seq:param>
             <seq:roles checked="true" satisfied="true"><seq:role>owner</seq:role></seq:roles>
             <seq:guard evmstate:call="configured()(bool)" op="eq" value="true" actual="true" satisfied="true">Product is configured</seq:guard>
+            <!-- optional: <seq:api method="POST" url="…{target}…" description="…"><seq:param …/></seq:api> -->
         </seq:step>
     </seq:steps>
 </seq:sequencerResult>

@@ -462,6 +462,28 @@ describe("ContractSequencer", function () {
       expect(terms.couponDates[0]).to.equal(1798761600);
     });
 
+    it("renders the optional API endpoint of a step with its own parameters", async function () {
+      const system = await loadFixture(deploySystem);
+      const { bond } = await createBond(system);
+      await bond.connect(system.issuer).initIssuancePhase();
+      const target = await bond.getAddress();
+
+      const r = await evaluate(system.sequencer, bond, system.investorA);
+      const sub = step(r, "subscribe");
+      expect(sub.api.method).to.equal("POST");
+      expect(sub.api.url).to.equal("/api/demo/onboarding/{target}/investors/{caller}/subscription-requests");
+      expect(sub.api.params.map((p) => p.name)).to.deep.equal(["notional", "email", "securityId"]);
+      expect(sub.params.length).to.equal(5); // the transaction has other parameters
+      expect(ethers.AbiCoder.defaultAbiCoder().decode(["string"], sub.api.params[2].value)[0]).to.equal("DE000SEQ0001");
+      expect(step(r, "terminateIssuancePhase").api.method).to.equal(""); // no API endpoint
+
+      const xml = await system.sequencer["evaluateXml(address,address)"](target, system.investorA.address);
+      expect(xml).to.include('<seq:api method="POST" url="/api/demo/onboarding/{target}/investors/{caller}/subscription-requests" description="Request the subscription via the issuer&apos;s onboarding (KYC) instead of signing it yourself">');
+      expect(xml).to.include('                <seq:param type="uint256" name="notional">Notional to subscribe</seq:param>');
+      expect(xml).to.include('<seq:param type="string" name="securityId" evmstate:call="securityId()(string)" value="DE000SEQ0001">');
+      expect(xml).to.include("            </seq:api>");
+    });
+
     it("onlyEnabled renders only the steps the caller can execute; default renders all", async function () {
       const system = await loadFixture(deploySystem);
       const { bond } = await createBond(system);

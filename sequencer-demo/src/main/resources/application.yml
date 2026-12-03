@@ -12,6 +12,8 @@ sequencer:
   api:
     enabled: true
     base-path: /api
+    # off by default (security); the demo frontend uses it for the "Calldata" button
+    calldata-enabled: true
 
 springdoc:
   swagger-ui:

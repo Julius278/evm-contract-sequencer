@@ -18,7 +18,7 @@ import com.example.app.TestApplication;
 class SequencerApiPropertiesTest {
 
 	@Nested
-	@SpringBootTest(classes = TestApplication.class, properties = "sequencer.api.base-path=/chain")
+	@SpringBootTest(classes = TestApplication.class, properties = { "sequencer.api.base-path=/chain", "sequencer.api.calldata-enabled=true" })
 	@AutoConfigureMockMvc
 	class CustomBasePath {
 
@@ -34,6 +34,28 @@ class SequencerApiPropertiesTest {
 	}
 
 	@Nested
+	@SpringBootTest(classes = TestApplication.class)
+	@AutoConfigureMockMvc
+	class CalldataDisabledByDefault {
+
+		@Autowired
+		MockMvc mvc;
+
+		@Autowired
+		ApplicationContext context;
+
+		@Test
+		void calldataEndpointIsNotRegisteredButTheOthersAndTheEncoderAre() throws Exception {
+			String body = "{\"to\":\"0x00000000000000000000000000000000000000b1\",\"transact\":\"go()\",\"args\":[]}";
+			mvc.perform(post("/api/calldata").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isNotFound());
+			assertThat(context.getBeanNamesForType(SequencerCalldataController.class)).isEmpty();
+			assertThat(context.getBeanNamesForType(SequencerController.class)).hasSize(1);
+			// for applications that implement their own calldata endpoint
+			assertThat(context.getBeanNamesForType(com.julius.sequencer.client.TransactionEncoder.class)).hasSize(1);
+		}
+	}
+
+	@Nested
 	@SpringBootTest(classes = TestApplication.class, properties = "sequencer.api.enabled=false")
 	class Disabled {
 
@@ -43,6 +65,7 @@ class SequencerApiPropertiesTest {
 		@Test
 		void noEndpointsButTheClientIsAvailable() {
 			assertThat(context.getBeanNamesForType(SequencerController.class)).isEmpty();
+			assertThat(context.getBeanNamesForType(SequencerCalldataController.class)).isEmpty();
 			assertThat(context.getBeanNamesForType(com.julius.sequencer.client.SequencerClient.class)).hasSize(1);
 		}
 	}
