@@ -1,5 +1,7 @@
 # evm-contract-sequencer
 
+[![CI](https://github.com/Julius278/evm-contract-sequencer/actions/workflows/ci.yml/badge.svg)](https://github.com/Julius278/evm-contract-sequencer/actions/workflows/ci.yml)
+
 Generic **on-chain sequencer** for smart contracts that implement a state machine. The sequencer reads
 the state of a product contract via `staticcall` (e.g. `processState()`) and returns, for a given
 caller, an **XML document that is rendered on chain**:
@@ -123,6 +125,12 @@ npm run node                                  # local chain (separate terminal)
 npm run deploy:demo                           # deployment -> sequencer-demo/target/demo-deployment.json
 cd .. && SEQUENCER_IT_RPC_URL=http://127.0.0.1:8545 mvn test   # + integration tests against the chain
 ```
+
+**CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push to `main` and `feature/**`
+and on pull requests:
+- **Hardhat job:** workflow XML validation, compilation with the EIP-170 size check, all Hardhat tests.
+- **Maven job:** starts a Hardhat chain, deploys the demo system, then builds all modules with all unit
+  and integration tests.
 
 The Solidity contracts are built automatically, like in
 [eth-web3j-java](https://github.com/Julius278/eth-web3j-java):
