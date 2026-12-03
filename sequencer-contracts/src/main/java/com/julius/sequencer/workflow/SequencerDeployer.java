@@ -38,18 +38,20 @@ public class SequencerDeployer {
 		return ContractSequencer.load(sequencerAddress, web3j, transactionManager, gasProvider);
 	}
 
-	/** Publishes the workflow XML in a single transaction (defineWorkflow). */
-	public WorkflowDefinition publish(ContractSequencer sequencer, Path workflowXml) throws Exception {
-		WorkflowDefinition wf = WorkflowXmlParser.parse(workflowXml);
-		WorkflowPublisher.publish(sequencer, wf);
-		return wf;
+	/**
+	 * Publisher for this deployer's account, for options such as
+	 * {@link WorkflowPublisher#withMaxGasPerTransaction(java.math.BigInteger)}.
+	 */
+	public WorkflowPublisher publisher() {
+		return new WorkflowPublisher(web3j, transactionManager, gasProvider);
 	}
 
-	/** Publishes the workflow XML with at most maxStepsPerTransaction steps per transaction (defineWorkflow + addSteps). */
-	public WorkflowDefinition publish(ContractSequencer sequencer, Path workflowXml, int maxStepsPerTransaction) throws Exception {
-		WorkflowDefinition wf = WorkflowXmlParser.parse(workflowXml);
-		WorkflowPublisher.publish(sequencer, wf, maxStepsPerTransaction);
-		return wf;
+	/**
+	 * Publishes the workflow XML with as few transactions as fit into the gas budget (usually one
+	 * defineWorkflow transaction; large workflows are split automatically, see {@link WorkflowPublisher}).
+	 */
+	public WorkflowPublisher.Result publish(ContractSequencer sequencer, Path workflowXml) throws Exception {
+		return publisher().publish(sequencer.getContractAddress(), WorkflowXmlParser.parse(workflowXml));
 	}
 
 	/** All contracts with this runtime codehash (e.g. EIP-1167 clones of one implementation) follow the workflow. */

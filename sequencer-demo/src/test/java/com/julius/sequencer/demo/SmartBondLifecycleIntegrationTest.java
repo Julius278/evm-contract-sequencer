@@ -162,6 +162,47 @@ class SmartBondLifecycleIntegrationTest {
 		assertThat(withoutSequencerAddress.apply(viaJava)).isEqualTo(withoutSequencerAddress.apply(viaJs));
 	}
 
+	/**
+	 * Large workflow with a gas provider whose fixed gas limit (10 M) is far too small for one transaction:
+	 * the publisher estimates every transaction, splits automatically and ignores the provider's gas limit.
+	 */
+	@Test
+	void javaPublisherSplitsAutomaticallyAndNeverRunsOutOfGas() throws Exception {
+		var operator = org.web3j.crypto.Credentials.create("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
+		var gasProvider = new org.web3j.tx.gas.StaticGasProvider(java.math.BigInteger.valueOf(10_000_000_000L), java.math.BigInteger.valueOf(10_000_000));
+		var deployer = new com.julius.sequencer.workflow.SequencerDeployer(web3j,
+				new org.web3j.tx.RawTransactionManager(web3j, operator, 31337), gasProvider);
+		var sequencer = deployer.deploy();
+
+		var wf = com.julius.sequencer.workflow.WorkflowXmlParser.parse(java.nio.file.Path.of("workflows", "smart-bond-workflow.xml"));
+		var steps = new java.util.ArrayList<com.julius.sequencer.workflow.WorkflowDefinition.Step>();
+		for (int n = 0; n < 4; n++) {
+			for (var s : wf.steps()) {
+				steps.add(new com.julius.sequencer.workflow.WorkflowDefinition.Step(s.id() + "-" + n, s.label(), s.transact(), s.params(),
+						s.from(), s.to(), s.roles(), s.optional(), s.guards()));
+			}
+		}
+		var big = new com.julius.sequencer.workflow.WorkflowDefinition("big", wf.name(), wf.stateCall(), wf.states(), wf.roles(), steps, "test");
+
+		var result = deployer.publisher().publish(sequencer.getContractAddress(), big);
+		assertThat(result.receipts()).hasSizeGreaterThan(1);
+		assertThat(result.stepsPerTransaction().stream().mapToInt(Integer::intValue).sum()).isEqualTo(44);
+		result.receipts().forEach(r -> assertThat(r.isStatusOK()).isTrue());
+
+		// explicit gas budget per transaction
+		var budgeted = deployer.publisher().withMaxGasPerTransaction(java.math.BigInteger.valueOf(3_000_000)).publish(sequencer.getContractAddress(), wf);
+		assertThat(budgeted.receipts()).hasSizeGreaterThan(2);
+		budgeted.receipts().forEach(r -> assertThat(r.getGasUsed()).isLessThanOrEqualTo(java.math.BigInteger.valueOf(3_000_000)));
+
+		// a revert is reported before anything is sent
+		var stranger = org.web3j.crypto.Credentials.create("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
+		var strangerPublisher = new com.julius.sequencer.workflow.WorkflowPublisher(web3j, new org.web3j.tx.RawTransactionManager(web3j, stranger, 31337), gasProvider);
+		java.math.BigInteger nonce = web3j.ethGetTransactionCount(stranger.getAddress(), DefaultBlockParameterName.LATEST).send().getTransactionCount();
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> strangerPublisher.publish(sequencer.getContractAddress(), wf))
+				.hasMessageContaining("defineWorkflow would revert").hasMessageContaining("Only owner");
+		assertThat(web3j.ethGetTransactionCount(stranger.getAddress(), DefaultBlockParameterName.LATEST).send().getTransactionCount()).isEqualTo(nonce);
+	}
+
 	/** Reads the next step from the XML, fills its arguments from the suggested values and user input, sends it. */
 	private String executeNext(String product, String account, String expected, Map<String, Object> userInput) throws Exception {
 		Element root = stepsXml(product, accountAddress(account));
