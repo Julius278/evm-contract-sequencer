@@ -22,7 +22,7 @@ public class SequencerApiExceptionHandler {
 	/** Reverts and other chain errors, with the contract's reason. */
 	@ExceptionHandler(ChainException.class)
 	public ResponseEntity<Map<String, String>> chain(ChainException e) {
-		return error(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage());
+		return error(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
 	}
 
 	public static ResponseEntity<Map<String, String>> error(HttpStatus status, String message) {

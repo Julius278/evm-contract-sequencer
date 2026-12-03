@@ -17,7 +17,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -30,8 +30,8 @@ import org.w3c.dom.NodeList;
 import org.web3j.protocol.Web3j;
 import org.web3j.protocol.core.DefaultBlockParameterName;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Walks a bond through its lifecycle via the REST API like the frontend does: it reads the XML the
@@ -67,14 +67,14 @@ class SmartBondLifecycleIntegrationTest {
 	void followsTheSequencerThroughTheLifecycle() throws Exception {
 		JsonNode deployment = getJson("/api/demo/deployment");
 		JsonNode target = deployment.get("targets").get(0);
-		String product = target.get("address").asText();
+		String product = target.get("address").asString();
 
 		for (String field : List.of("sequencer", "xmlRenderer", "factory", "settlementToken", "bondImplementation")) {
-			assertDeployedCodeWithinEip170(deployment.get(field).asText());
+			assertDeployedCodeWithinEip170(deployment.get(field).asString());
 		}
 		assertDeployedCodeWithinEip170(product);
-		assertThat(getJson("/api/contracts/" + product + "/sequencer").get("sequencer").asText())
-				.isEqualToIgnoringCase(deployment.get("sequencer").asText());
+		assertThat(getJson("/api/contracts/" + product + "/sequencer").get("sequencer").asString())
+				.isEqualToIgnoringCase(deployment.get("sequencer").asString());
 
 		List<String> visited = new ArrayList<>();
 		Map<String, Object> subscription = Map.of("position", 500, "paymentAmount", -500);
@@ -103,7 +103,7 @@ class SmartBondLifecycleIntegrationTest {
 
 	@Test
 	void passesTheOnChainXmlThroughAndTheContractDecidesWhatIsAllowed() throws Exception {
-		String product = getJson("/api/demo/deployment").get("targets").get(1).get("address").asText();
+		String product = getJson("/api/demo/deployment").get("targets").get(1).get("address").asString();
 
 		String xml = mvc.perform(get("/api/contracts/" + product + "/steps")).andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
@@ -114,17 +114,17 @@ class SmartBondLifecycleIntegrationTest {
 
 		String error = mvc.perform(post("/api/demo/transactions").contentType(MediaType.APPLICATION_JSON)
 				.content(json.writeValueAsString(Map.of("account", "investorA", "to", product, "transact", "initIssuancePhase()", "args", List.of()))))
-				.andExpect(status().isUnprocessableEntity()).andReturn().getResponse().getContentAsString();
+				.andExpect(status().isUnprocessableContent()).andReturn().getResponse().getContentAsString();
 		assertThat(error).contains("Only the issuer");
 
 		JsonNode calldata = postJson("/api/calldata", Map.of("to", product, "transact", "initIssuancePhase()", "args", List.of()));
-		assertThat(calldata.get("data").asText()).hasSize(10); // selector only
+		assertThat(calldata.get("data").asString()).hasSize(10); // selector only
 
 		// references are resolved on the product when encoding: securityData() ends up in the calldata
 		JsonNode withReference = postJson("/api/calldata", Map.of("to", product,
 				"transact", "inceptTrade(address,string,int256,int256,string)",
 				"args", List.of(product, Map.of("evmstate:call", "securityData()(string)"), 1, -1, "x")));
-		assertThat(withReference.get("data").asText()).contains("3c7370663a426f6e645465726d73"); // "<spf:BondTerms"
+		assertThat(withReference.get("data").asString()).contains("3c7370663a426f6e645465726d73"); // "<spf:BondTerms"
 
 		// onlyEnabled: an investor can do nothing in NotIssued -> no steps, same state and status
 		String filtered = mvc.perform(get("/api/contracts/" + product + "/steps?onlyEnabled=true&caller=" + accountAddress("investorA")))
@@ -140,7 +140,7 @@ class SmartBondLifecycleIntegrationTest {
 	@Test
 	void javaDeployerAndPublisherMatchTheJavascriptTooling() throws Exception {
 		JsonNode deployment = getJson("/api/demo/deployment");
-		String product = deployment.get("targets").get(1).get("address").asText();
+		String product = deployment.get("targets").get(1).get("address").asString();
 		var operator = org.web3j.crypto.Credentials.create("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
 		var deployer = new com.julius.sequencer.workflow.SequencerDeployer(web3j,
 				new org.web3j.tx.RawTransactionManager(web3j, operator, 31337),
@@ -224,8 +224,8 @@ class SmartBondLifecycleIntegrationTest {
 
 	private String accountAddress(String name) throws Exception {
 		for (JsonNode a : getJson("/api/demo/accounts")) {
-			if (a.get("name").asText().equals(name)) {
-				return a.get("address").asText();
+			if (a.get("name").asString().equals(name)) {
+				return a.get("address").asString();
 			}
 		}
 		throw new IllegalArgumentException(name);

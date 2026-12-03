@@ -115,7 +115,7 @@ Demo module only: `GET /api/demo/accounts`, `/api/demo/deployment`, `/api/demo/t
 
 ## Build and tests
 
-Prerequisites: Java 21, Maven, Node.js/npm.
+Prerequisites: Java 21, Maven, Node.js/npm. Built with Spring Boot 4.2 and web3j 6.1.
 
 ```bash
 mvn install                                   # all modules (the demo runs npm install itself)
