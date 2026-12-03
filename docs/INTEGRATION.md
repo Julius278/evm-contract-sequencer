@@ -231,6 +231,7 @@ sequencer:
   api:
     enabled: true                        # false: no endpoints, SequencerClient bean only
     base-path: /api                      # prefix of the endpoints
+    calldata-enabled: true               # false: POST {base-path}/calldata is not registered (security)
 ```
 
 **Endpoints:**
@@ -275,7 +276,16 @@ The frontend needs no product knowledge. It renders the XML:
 5. **Inputs:** prefill them with `seq:param/@value`. For `reference="true"` show the reference only and
    send `{"evmstate:call": "<call>"}` as the argument.
 6. **Send:** `POST {base-path}/calldata` with `to` = `@target`, `transact` = `seq:step/@transact` and the
-   arguments, then let the wallet send `{to, data}`.
+   arguments, then let the wallet send `{to, data}`. If the calldata endpoint is switched off
+   (`sequencer.api.calldata-enabled=false`), encode the transaction in the frontend (e.g. ethers) from
+   `transact` and the arguments.
+7. **API endpoint (optional):** a step can offer `seq:api` (`method`, `url`, `description`) in addition to the
+   transaction, with its own `seq:param` children (direct children of `seq:api`, not of `seq:step`; they can
+   differ from the transaction parameters).
+   - Fill the placeholders in `url`: `{target}` = `@target`, `{caller}` = `@caller`, and `{name}` = the value
+     of the API parameter `name` (path parameter).
+   - Send the remaining parameters as a JSON body (POST/PUT/PATCH) or as query parameters (GET/DELETE).
+   - The API is called by the frontend; the sequencer only describes it.
 
 An example implementation is `sequencer-demo/src/main/resources/static/index.html`.
 

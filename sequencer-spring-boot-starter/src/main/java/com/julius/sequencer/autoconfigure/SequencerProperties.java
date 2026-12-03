@@ -21,9 +21,12 @@ public record SequencerProperties(
 		@DefaultValue Api api) {
 
 	/**
-	 * @param enabled  registers the REST endpoints (GET {basePath}/contracts/{product}/steps, ...)
-	 * @param basePath path prefix of the endpoints
+	 * @param enabled         registers the REST endpoints (GET {basePath}/contracts/{product}/steps, ...)
+	 * @param basePath        path prefix of the endpoints
+	 * @param calldataEnabled registers POST {basePath}/calldata (encodes transactions, reads reference arguments
+	 *                        with eth_call on the given contract); switch off for security reasons if not needed
 	 */
-	public record Api(@DefaultValue("true") boolean enabled, @DefaultValue("/api") String basePath) {
+	public record Api(@DefaultValue("true") boolean enabled, @DefaultValue("/api") String basePath,
+			@DefaultValue("true") boolean calldataEnabled) {
 	}
 }

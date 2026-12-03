@@ -79,6 +79,23 @@ class SmartBondLifecycleIntegrationTest {
 		List<String> visited = new ArrayList<>();
 		Map<String, Object> subscription = Map.of("position", 500, "paymentAmount", -500);
 		visited.add(executeNext(product, "issuer", "initIssuancePhase", Map.of()));
+
+		// the subscribe step also offers an API endpoint with its own parameters, called like the frontend does
+		String investor = accountAddress("investorA");
+		Element api = childElements(stepById(stepsXml(product, investor), "subscribe"), "api").get(0);
+		assertThat(api.getAttribute("method")).isEqualTo("POST");
+		Map<String, Object> apiBody = new HashMap<>();
+		for (Element p : childElements(api, "param")) {
+			apiBody.put(p.getAttribute("name"), p.hasAttribute("value") ? p.getAttribute("value") : null);
+		}
+		assertThat(apiBody.keySet()).containsExactlyInAnyOrder("notional", "email", "securityId");
+		assertThat(apiBody.get("securityId")).isEqualTo("DE000SEQ0001");
+		apiBody.put("notional", 500);
+		apiBody.put("email", "investor-a@example.com");
+		String apiUrl = api.getAttribute("url").replace("{target}", product).replace("{caller}", investor);
+		JsonNode apiResult = postJson(apiUrl, apiBody);
+		assertThat(apiResult.get("status").asString()).isEqualTo("RECEIVED");
+		assertThat(apiResult.get("investor").asString()).isEqualTo(investor);
 		visited.add(executeNext(product, "investorA", "subscribe", subscription));
 		visited.add(executeNext(product, "issuer", "confirmSubscription", Map.of()));
 		visited.add(executeNext(product, "investorB", "subscribe", subscription));
@@ -195,7 +212,7 @@ class SmartBondLifecycleIntegrationTest {
 		for (int n = 0; n < 4; n++) {
 			for (var s : wf.steps()) {
 				steps.add(new com.julius.sequencer.workflow.WorkflowDefinition.Step(s.id() + "-" + n, s.label(), s.transact(), s.params(),
-						s.from(), s.to(), s.roles(), s.optional(), s.guards()));
+						s.from(), s.to(), s.roles(), s.optional(), s.guards(), s.api()));
 			}
 		}
 		var big = new com.julius.sequencer.workflow.WorkflowDefinition("big", wf.name(), wf.stateCall(), wf.states(), wf.roles(), steps, "test");
@@ -226,9 +243,7 @@ class SmartBondLifecycleIntegrationTest {
 		assertThat(ref).as("next step for " + account).isEqualTo(expected);
 		Element step = stepById(root, ref);
 		List<Object> args = new ArrayList<>();
-		NodeList params = step.getElementsByTagNameNS(SEQ, "param");
-		for (int i = 0; i < params.getLength(); i++) {
-			Element p = (Element) params.item(i);
+		for (Element p : childElements(step, "param")) {
 			String name = p.getAttribute("name");
 			Object value = userInput.containsKey(name) ? userInput.get(name)
 					: "true".equals(p.getAttribute("reference")) ? Map.of("evmstate:call", p.getAttributeNS("urn:evm:state:1.0", "call"))
@@ -254,6 +269,18 @@ class SmartBondLifecycleIntegrationTest {
 		factory.setNamespaceAware(true);
 		Document doc = factory.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
 		return doc.getDocumentElement();
+	}
+
+	/** Direct children only (the parameters of a step's API endpoint are nested in seq:api). */
+	private static List<Element> childElements(Element parent, String localName) {
+		List<Element> result = new ArrayList<>();
+		NodeList nodes = parent.getChildNodes();
+		for (int i = 0; i < nodes.getLength(); i++) {
+			if (nodes.item(i) instanceof Element e && SEQ.equals(e.getNamespaceURI()) && localName.equals(e.getLocalName())) {
+				result.add(e);
+			}
+		}
+		return result;
 	}
 
 	private static Element first(Element root, String localName) {

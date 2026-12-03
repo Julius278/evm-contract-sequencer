@@ -57,6 +57,7 @@
   .params { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; margin-top: 10px; align-items: center; }
   .params input { width: 100%; font-family: var(--mono); font-size: 13px; }
   .params input.ref { background: var(--bg); color: var(--muted); font-style: italic; }
+  .api { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
   .hint { grid-column: 2; color: var(--muted); font-size: 12px; margin-top: -4px; }
   .msg { font-size: 13px; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.error { color: var(--bad); }
@@ -133,6 +134,7 @@
 
   // --- XML helpers: the response is used as is, no product knowledge here -------------------------
   const all = (el, name) => [...el.getElementsByTagNameNS(SEQ, name)];
+  const children = (el, name) => [...el.children].filter((c) => c.namespaceURI === SEQ && c.localName === name);
   const one = (el, name) => all(el, name)[0];
   const attr = (el, name) => (el && el.hasAttribute(name) ? el.getAttribute(name) : null);
   const call = (el) => (el ? el.getAttributeNS(EVMSTATE, "call") : "");
@@ -240,7 +242,7 @@
       return `<li><span class="${ok ? "ok" : "bad"}">${ok ? "✓" : "✗"}</span> ${esc(g.textContent)} –
         <code>${esc(call(g))}</code> = <strong>${esc(attr(g, "actual"))}</strong>, required ${esc(attr(g, "op"))} ${esc(expected)}</li>`;
     }).join("");
-    const params = all(s, "param").map((p, k) => {
+    const params = children(s, "param").map((p, k) => {
       const source = call(p);
       const reference = attr(p, "reference") === "true";
       const hint = [p.textContent, reference ? `reference: read from the product (${source}) when the transaction is built`
@@ -263,12 +265,39 @@
         <button class="secondary" data-calldata="${i}">Calldata</button>
       </div>
       <div class="msg" id="msg-${i}"></div>
+      ${apiHtml(root, s, i)}
     </div>`;
+  }
+
+  /** Optional API endpoint of the step: offered in addition to the transaction, with its own parameters. */
+  function apiHtml(root, s, i) {
+    const api = children(s, "api")[0];
+    if (!api) return "";
+    const params = children(api, "param").map((p, k) => {
+      const source = call(p);
+      const hint = [p.textContent, source ? `suggested by ${source}` : ""].filter(Boolean).join(" · ");
+      return `<label for="a-${i}-${k}">${esc(attr(p, "name"))} <code>${esc(attr(p, "type"))}</code></label>
+        <input id="a-${i}-${k}" value="${esc(attr(p, "value") ?? "")}">
+        ${hint ? `<div class="hint">${esc(hint)}</div>` : ""}`;
+    }).join("");
+    return `<div class="api">
+      <div class="row"><span class="badge b-info">API</span> <code>${esc(attr(api, "method"))} ${esc(apiUrl(root, api, {}))}</code></div>
+      ${attr(api, "description") ? `<div class="hint" style="margin-top:4px">${esc(attr(api, "description"))}</div>` : ""}
+      ${params ? `<div class="params">${params}</div>` : ""}
+      <div class="row" style="margin-top:10px"><button class="secondary" data-api="${i}">Call API</button></div>
+      <div class="msg" id="api-msg-${i}"></div>
+    </div>`;
+  }
+
+  /** URL template: {target}, {caller} and api parameters used as path parameters. */
+  function apiUrl(root, api, values) {
+    const known = { target: attr(root, "target"), caller: attr(root, "caller") || "", ...values };
+    return attr(api, "url").replace(/\{([^}]*)\}/g, (m, name) => (name in known ? encodeURIComponent(known[name]) : m));
   }
 
   function bind(root, s, i) {
     // references are passed as such and resolved on the product when the transaction is encoded
-    const args = () => all(s, "param").map((p, k) => (attr(p, "reference") === "true"
+    const args = () => children(s, "param").map((p, k) => (attr(p, "reference") === "true"
       ? { "evmstate:call": call(p) } : $(`p-${i}-${k}`).value));
     const out = $(`msg-${i}`);
     const exec = document.querySelector(`[data-exec="${i}"]`);
@@ -281,6 +310,26 @@
         msg(out, `tx ${r.transactionHash}`);
         await ask();
       } catch (e) { msg(out, e.message, true); exec.disabled = false; }
+    };
+    const apiButton = document.querySelector(`[data-api="${i}"]`);
+    if (apiButton) apiButton.onclick = async () => {
+      const api = children(s, "api")[0];
+      const out = $(`api-msg-${i}`);
+      const values = {};
+      children(api, "param").forEach((p, k) => { values[attr(p, "name")] = $(`a-${i}-${k}`).value; });
+      const url = apiUrl(root, api, values);
+      const pathParams = [...attr(api, "url").matchAll(/\{([^}]*)\}/g)].map((m) => m[1]);
+      const payload = Object.fromEntries(Object.entries(values).filter(([name]) => !pathParams.includes(name)));
+      const method = attr(api, "method");
+      const withBody = !["GET", "DELETE"].includes(method);
+      try {
+        const res = await fetch(withBody ? url : `${url}${url.includes("?") ? "&" : "?"}${new URLSearchParams(payload)}`, {
+          method, headers: { "Accept": "application/json", "Content-Type": "application/json" },
+          body: withBody ? JSON.stringify(payload) : undefined
+        });
+        const text = await res.text();
+        msg(out, `${res.status} ${text}`, !res.ok);
+      } catch (e) { msg(out, e.message, true); }
     };
     document.querySelector(`[data-calldata="${i}"]`).onclick = async () => {
       try {

@@ -15,12 +15,14 @@ import com.julius.sequencer.client.ChainCalls;
 import com.julius.sequencer.client.SequencerClient;
 import com.julius.sequencer.client.TransactionEncoder;
 import com.julius.sequencer.web.SequencerApiExceptionHandler;
+import com.julius.sequencer.web.SequencerCalldataController;
 import com.julius.sequencer.web.SequencerController;
 
 /**
  * Auto-configuration of the evm-contract-sequencer starter: a client that asks a product contract for its
  * sequencer and the sequencer for the XML of the product's possible steps, and the REST endpoints that pass
- * this XML through ({@code sequencer.api.enabled}, {@code sequencer.api.base-path}).
+ * this XML through ({@code sequencer.api.enabled}, {@code sequencer.api.base-path}). The generic calldata endpoint
+ * can be switched off separately ({@code sequencer.api.calldata-enabled}).
  * An application-defined {@link Web3j} bean is used if present.
  */
 @AutoConfiguration
@@ -56,5 +58,11 @@ public class SequencerAutoConfiguration {
 	@ConditionalOnProperty(name = "sequencer.api.enabled", havingValue = "true", matchIfMissing = true)
 	@Import({ SequencerController.class, SequencerApiExceptionHandler.class })
 	static class SequencerApiConfiguration {
+
+		@Configuration(proxyBeanMethods = false)
+		@ConditionalOnProperty(name = "sequencer.api.calldata-enabled", havingValue = "true", matchIfMissing = true)
+		@Import(SequencerCalldataController.class)
+		static class SequencerCalldataConfiguration {
+		}
 	}
 }

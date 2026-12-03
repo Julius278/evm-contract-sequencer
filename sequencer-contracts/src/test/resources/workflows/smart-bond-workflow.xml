@@ -14,6 +14,10 @@
     reference="true": the value (e.g. the product terms) is never returned, only the evmstate:call;
     the client passes the reference and it is resolved on the product when the transaction is encoded.
 
+  API endpoint: <wf:api method url description> inside a step offers an HTTP call in addition to the
+    transaction, with its own wf:param list (may differ from the transaction parameters). Placeholders in
+    the url: {target}, {caller} and the names of api parameters (path parameters).
+
   Conditions (roles and guards):  <evmstate:call> <op> <value>
     op     eq | neq | gt | gte | lt | lte   (unsigned 256-bit comparison)
     value  number | true | false | $caller (the account asking) | $now (block timestamp)
@@ -85,6 +89,15 @@
             <wf:param type="string" name="initialSettlementData" description="Settlement reference" value="subscription"/>
             <wf:guard evmstate:call="remainingVolume()(uint256)" op="gt" value="0"
                       description="Issuance volume not exhausted"/>
+            <!-- Alternative to the transaction: request the subscription through the issuer's onboarding API
+                 (e.g. with KYC). Its parameters differ from those of inceptTrade. -->
+            <wf:api method="POST" url="/api/demo/onboarding/{target}/investors/{caller}/subscription-requests"
+                    description="Request the subscription via the issuer's onboarding (KYC) instead of signing it yourself">
+                <wf:param type="uint256" name="notional" description="Notional to subscribe"/>
+                <wf:param type="string" name="email" description="Contact e-mail for the KYC check"/>
+                <wf:param type="string" name="securityId" description="Security to subscribe"
+                          evmstate:call="securityId()(string)"/>
+            </wf:api>
         </wf:step>
         <wf:step id="terminateIssuancePhase" label="Close the issuance and issue the bond"
                  from="IssuancePhase" to="Issued" roles="issuer"

@@ -34,6 +34,26 @@ class SequencerApiPropertiesTest {
 	}
 
 	@Nested
+	@SpringBootTest(classes = TestApplication.class, properties = "sequencer.api.calldata-enabled=false")
+	@AutoConfigureMockMvc
+	class CalldataDisabled {
+
+		@Autowired
+		MockMvc mvc;
+
+		@Autowired
+		ApplicationContext context;
+
+		@Test
+		void calldataEndpointIsNotRegisteredButTheOthersAre() throws Exception {
+			String body = "{\"to\":\"0x00000000000000000000000000000000000000b1\",\"transact\":\"go()\",\"args\":[]}";
+			mvc.perform(post("/api/calldata").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isNotFound());
+			assertThat(context.getBeanNamesForType(SequencerCalldataController.class)).isEmpty();
+			assertThat(context.getBeanNamesForType(SequencerController.class)).hasSize(1);
+		}
+	}
+
+	@Nested
 	@SpringBootTest(classes = TestApplication.class, properties = "sequencer.api.enabled=false")
 	class Disabled {
 
@@ -43,6 +63,7 @@ class SequencerApiPropertiesTest {
 		@Test
 		void noEndpointsButTheClientIsAvailable() {
 			assertThat(context.getBeanNamesForType(SequencerController.class)).isEmpty();
+			assertThat(context.getBeanNamesForType(SequencerCalldataController.class)).isEmpty();
 			assertThat(context.getBeanNamesForType(com.julius.sequencer.client.SequencerClient.class)).hasSize(1);
 		}
 	}

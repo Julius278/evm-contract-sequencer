@@ -35,7 +35,7 @@ for (const file of args) {
     if (abiFile) {
       const abi = abiSignatures(abiFile);
       const reads = [wf.stateCall, ...wf.roles.map((r) => r.condition.call),
-        ...wf.steps.flatMap((s) => [...s.guards.map((g) => g.call), ...s.params.filter((p) => p.call).map((p) => p.call)])];
+        ...wf.steps.flatMap((s) => [...s.guards.map((g) => g.call), ...[...s.params, ...(s.api ? s.api.params : [])].filter((p) => p.call).map((p) => p.call)])];
       for (const call of new Set(reads)) {
         const m = /^(\w+\([^()]*\))\(([^()]*)\)$/.exec(call);
         const fn = abi.get(m[1]);
@@ -58,7 +58,8 @@ for (const file of args) {
     console.log(`  roles:  ${wf.roles.map((r) => r.name).join(", ") || "-"}`);
     console.log(`  steps:  ${wf.steps.length} (${wf.steps.filter((s) => s.optional).length} optional), ` +
       `${wf.steps.reduce((n, s) => n + s.guards.length, 0)} guards, ` +
-      `${wf.steps.reduce((n, s) => n + s.params.filter((p) => p.byReference).length, 0)} parameters by reference`);
+      `${wf.steps.reduce((n, s) => n + s.params.filter((p) => p.byReference).length, 0)} parameters by reference, ` +
+      `${wf.steps.filter((s) => s.api).length} API endpoints`);
     if (deadEnds.length) console.log(`  note:   non-final states without steps: ${deadEnds.join(", ")}`);
     if (problems.length) {
       failed = true;

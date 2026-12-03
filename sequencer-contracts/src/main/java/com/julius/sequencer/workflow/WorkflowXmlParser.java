@@ -79,10 +79,12 @@ public final class WorkflowXmlParser {
 			String transact = step.getAttribute("transact");
 			List<Param> params = children(step, "param").stream().map(p -> param(p, source)).toList();
 			List<Condition> guards = children(step, "guard").stream().map(g -> condition(g, source)).toList();
+			Element apiElement = optional(step, "api");
 			steps.add(new Step(step.getAttribute("id"),
 					step.hasAttribute("label") ? step.getAttribute("label") : step.getAttribute("id"),
 					transact, params, words(step.getAttribute("from")), step.getAttribute("to"),
-					words(step.getAttribute("roles")), Boolean.parseBoolean(step.getAttribute("optional")), guards));
+					words(step.getAttribute("roles")), Boolean.parseBoolean(step.getAttribute("optional")), guards,
+					apiElement == null ? null : api(apiElement, step.getAttribute("id"), source)));
 		}
 
 		WorkflowDefinition wf = new WorkflowDefinition(root.getAttribute("id"), root.getAttribute("name"), stateCall,
@@ -97,6 +99,31 @@ public final class WorkflowXmlParser {
 			}
 		}
 		return wf;
+	}
+
+	private static final Set<String> API_METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
+	private static final java.util.regex.Pattern PLACEHOLDER = java.util.regex.Pattern.compile("\\{([^}]*)}");
+
+	private static WorkflowDefinition.Api api(Element e, String stepId, String source) {
+		String method = e.getAttribute("method").toUpperCase();
+		if (!API_METHODS.contains(method)) {
+			throw new IllegalArgumentException(source + ": step " + stepId + ": api method must be one of " + API_METHODS);
+		}
+		String url = e.getAttribute("url");
+		if (url.isBlank()) {
+			throw new IllegalArgumentException(source + ": step " + stepId + ": api needs a url");
+		}
+		List<Param> params = children(e, "param").stream().map(p -> param(p, source)).toList();
+		java.util.Set<String> names = new java.util.HashSet<>(Set.of("target", "caller"));
+		params.forEach(p -> names.add(p.name()));
+		var m = PLACEHOLDER.matcher(url);
+		while (m.find()) {
+			if (!names.contains(m.group(1))) {
+				throw new IllegalArgumentException(source + ": step " + stepId + ": api url placeholder {" + m.group(1)
+						+ "} is neither target, caller nor an api parameter");
+			}
+		}
+		return new WorkflowDefinition.Api(method, url, e.getAttribute("description"), params);
 	}
 
 	private static Param param(Element e, String source) {

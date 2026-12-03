@@ -55,6 +55,15 @@ interface IContractSequencer {
     }
 
     /// @notice Step of a workflow definition with its parameters and guards.
+    /// @notice Optional API endpoint of a step, offered in addition to the transaction. Its parameters can
+    /// differ from those of the transaction (more or fewer). method empty = no API.
+    struct ApiInput {
+        string method;            // HTTP method, e.g. "POST"
+        string url;               // URL template; placeholders {target} and {caller} are filled in by the client
+        string description;
+        Param[] params;           // same sources as transaction parameters (read, constant, reference)
+    }
+
     struct StepInput {
         string id;
         string label;
@@ -65,6 +74,7 @@ interface IContractSequencer {
         bool optional;            // listed but never proposed as next step
         Param[] params;
         Condition[] guards;
+        ApiInput api;             // optional API endpoint (method empty = none)
     }
 
     /// @notice Complete workflow definition, written with a single defineWorkflow transaction.
@@ -100,6 +110,13 @@ interface IContractSequencer {
         bytes value;              // ABI-encoded suggested value (decode with paramType)
     }
 
+    struct ApiResult {
+        string method;            // empty = the step has no API endpoint
+        string url;
+        string description;
+        ParamResult[] params;
+    }
+
     struct StepResult {
         uint256 stepIndex;        // index within the workflow definition
         string id;
@@ -115,6 +132,7 @@ interface IContractSequencer {
         bool guardsSatisfied;
         bool enabled;
         GuardResult[] guards;
+        ApiResult api;
     }
 
     struct SequencerResult {

@@ -1,19 +1,15 @@
 package com.julius.sequencer.web;
 
-import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.julius.sequencer.client.SequencerClient;
-import com.julius.sequencer.client.TransactionEncoder;
 
 /**
  * Routes the sequencer answer of a product to the frontend. The backend does not interpret it:
@@ -25,11 +21,9 @@ import com.julius.sequencer.client.TransactionEncoder;
 public class SequencerController {
 
 	private final SequencerClient client;
-	private final TransactionEncoder encoder;
 
-	public SequencerController(SequencerClient client, TransactionEncoder encoder) {
+	public SequencerController(SequencerClient client) {
 		this.client = client;
-		this.encoder = encoder;
 	}
 
 	/**
@@ -71,16 +65,5 @@ public class SequencerController {
 	@GetMapping("/registries/{registry}/sequencer-of/{target}")
 	public Map<String, String> sequencerOf(@PathVariable String registry, @PathVariable String target) {
 		return Map.of("registry", registry, "target", target, "sequencer", client.sequencerOf(registry, target));
-	}
-
-	/** @param args values, or references {"evmstate:call": "..."} that are read from {@code to} */
-	public record CalldataRequest(String to, String transact, List<Object> args) {
-	}
-
-	/** ABI-encodes a transaction from the "transact" signature of a step and its arguments (for a wallet). */
-	@PostMapping("/calldata")
-	public Map<String, String> calldata(@RequestBody CalldataRequest request) {
-		return Map.of("to", request.to(), "transact", request.transact(),
-				"data", encoder.encode(request.to(), request.transact(), request.args()));
 	}
 }
