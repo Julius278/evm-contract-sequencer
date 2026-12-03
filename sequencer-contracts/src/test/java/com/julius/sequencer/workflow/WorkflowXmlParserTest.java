@@ -66,6 +66,24 @@ class WorkflowXmlParserTest {
 	}
 
 	@Test
+	void encodesTheCompleteWorkflowForOneDefineWorkflowCall() throws Exception {
+		WorkflowDefinition wf = smartBond();
+		var steps = wf.steps().stream().map(s -> WorkflowPublisher.toContract(wf, s)).toList();
+		var input = WorkflowPublisher.toWorkflowInput(wf, steps);
+		assertThat(input.roles).hasSize(4);
+		assertThat(input.steps).hasSize(11);
+		assertThat(input.steps.get(1).params).hasSize(5);
+		String data = org.web3j.abi.FunctionEncoder.encode(new org.web3j.abi.datatypes.Function(
+				"defineWorkflow", java.util.List.of(input), java.util.List.of()));
+		// selector of the Solidity signature: web3j encodes the nested structs as the expected tuple types
+		String selector = org.web3j.crypto.Hash.sha3String(
+				"defineWorkflow((string,string,bytes4,string,string[],uint256,(string,(bytes4,uint8,uint256,uint8,uint8,uint256,string,string))[],"
+						+ "(string,string,string,uint256,uint8,uint256,bool,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool)[],"
+						+ "(bytes4,uint8,uint256,uint8,uint8,uint256,string,string)[])[]))").substring(0, 10);
+		assertThat(data).startsWith(selector);
+	}
+
+	@Test
 	void rejectsInvalidDefinitions() {
 		assertThatThrownBy(() -> parse("""
 				<wf:state evmstate:call="state()(uint8)"><wf:value index="0" name="A"/></wf:state>

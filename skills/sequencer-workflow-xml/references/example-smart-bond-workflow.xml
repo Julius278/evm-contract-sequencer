@@ -2,9 +2,9 @@
 <!--
   Workflow definition of the SmartBond example product (ERC-6123 / ISDC).
 
-  Source of truth for the on-chain ContractSequencer: it is written to the sequencer with
-  defineWorkflow / addRole / addStep / addGuard (Java: WorkflowPublisher, Hardhat tests:
-  test/helpers/workflow.js). Reads on the product use the evmstate:call notation of the ERC-8100
+  Source of truth for the on-chain ContractSequencer: it is written to the sequencer in one
+  defineWorkflow transaction (Java: WorkflowPublisher / SequencerDeployer, JavaScript: publishWorkflow
+  of the npm package evm-contract-sequencer). Reads on the product use the evmstate:call notation of the ERC-8100
   product term templates: "function(inputs)(outputs)". The wf:* elements and the attributes
   transact, op, value, arg, from, to, roles and optional are specific to this sequencer.
 

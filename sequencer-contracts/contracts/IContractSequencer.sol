@@ -9,8 +9,8 @@ pragma solidity ^0.8.20;
 /**
  * @title IContractSequencer - interface of the generic next-step resolver for state-machine contracts
  * @notice Reference this interface to query a sequencer (e.g. from a product, a factory or off-chain tooling).
- * Read side: evaluate / evaluateXml / nextStep / describe. Definition side (owner only): defineWorkflow,
- * addRole, addStep, addParam, addGuard and the bindings of contracts to workflows.
+ * Read side: evaluate / evaluateXml / nextStep / describe. Definition side (owner only): defineWorkflow
+ * (complete workflow in one transaction), addSteps and the bindings of contracts to workflows.
  */
 interface IContractSequencer {
 
@@ -46,6 +46,37 @@ interface IContractSequencer {
         string call;              // evmstate:call notation of the read
         bytes constantValue;      // SourceKind.Constant: ABI-encoded value
         bool byReference;         // SourceKind.Read: only the reference (call) is returned, never the value
+    }
+
+    /// @notice Role of a workflow definition: a condition on the caller.
+    struct RoleInput {
+        string name;
+        Condition condition;
+    }
+
+    /// @notice Step of a workflow definition with its parameters and guards.
+    struct StepInput {
+        string id;
+        string label;
+        string transact;          // function signature to send, e.g. "subscribe(uint256)"
+        uint256 fromStateMask;    // bit i set: step is offered in state i
+        uint8 toState;
+        uint256 roleMask;         // bit i set: role i (index in WorkflowInput.roles) may execute; 0 = anybody
+        bool optional;            // listed but never proposed as next step
+        Param[] params;
+        Condition[] guards;
+    }
+
+    /// @notice Complete workflow definition, written with a single defineWorkflow transaction.
+    struct WorkflowInput {
+        string id;
+        string name;
+        bytes4 stateSelector;     // selector of the state view on the target
+        string stateCall;         // evmstate:call notation of the state view
+        string[] stateNames;      // index = state value
+        uint256 finalStateMask;   // bit i set: state i is final
+        RoleInput[] roles;
+        StepInput[] steps;
     }
 
     struct GuardResult {
@@ -157,18 +188,13 @@ interface IContractSequencer {
 
     function setXmlRenderer(address renderer) external;
 
-    /// @notice Creates a workflow or replaces an existing one with the same id.
-    function defineWorkflow(string memory id, string memory name, bytes4 stateSelector, string memory stateCall,
-        string[] memory stateNames, uint256 finalStateMask) external;
+    /// @notice Creates a workflow, or replaces an existing one with the same id, with all states, roles,
+    /// steps, parameters and guards in one transaction.
+    function defineWorkflow(WorkflowInput calldata workflow) external;
 
-    function addRole(string calldata workflowId, string calldata name, Condition calldata condition) external;
-
-    function addStep(string memory workflowId, string memory id, string memory label, string memory transact,
-        uint256 fromStateMask, uint8 toState, uint256 roleMask, bool optional) external returns (uint256);
-
-    function addParam(string calldata workflowId, uint256 stepIndex, Param calldata param) external;
-
-    function addGuard(string calldata workflowId, uint256 stepIndex, Condition calldata condition) external;
+    /// @notice Appends steps to an existing workflow; for definitions too large for one transaction
+    /// (define with the first steps, then append the rest).
+    function addSteps(string calldata workflowId, StepInput[] calldata steps) external;
 
     /// @notice All contracts with this runtime code follow the workflow (e.g. every clone of a factory).
     function bindCodehash(bytes32 codehash, string calldata workflowId) external;

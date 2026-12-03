@@ -159,7 +159,11 @@ deployer.publish(sequencer, Path.of("workflows/my-product-workflow.xml"));
 deployer.bindContract(sequencer, myProductAddress, "my-product");      // or bindCodehash(...)
 ```
 
-Publishing a new version of a workflow with the same `id` replaces it. The bindings stay.
+Publishing is **one transaction per workflow** (`defineWorkflow` with all states, roles, steps, parameters and
+guards; about 8.3 M gas for the SmartBond workflow with 4 roles and 11 steps). For very large workflows that
+do not fit into a block, split the steps: `publishWorkflow(sequencer, wf, { maxStepsPerTransaction: 5 })` in
+JavaScript or `deployer.publish(sequencer, path, 5)` in Java (`defineWorkflow` with the first steps, then
+`addSteps`). Publishing a new version of a workflow with the same `id` replaces it. The bindings stay.
 
 ## 5. Spring Boot: the endpoints by dependency
 

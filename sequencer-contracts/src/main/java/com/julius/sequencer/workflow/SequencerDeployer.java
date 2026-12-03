@@ -38,9 +38,17 @@ public class SequencerDeployer {
 		return ContractSequencer.load(sequencerAddress, web3j, transactionManager, gasProvider);
 	}
 
+	/** Publishes the workflow XML in a single transaction (defineWorkflow). */
 	public WorkflowDefinition publish(ContractSequencer sequencer, Path workflowXml) throws Exception {
 		WorkflowDefinition wf = WorkflowXmlParser.parse(workflowXml);
 		WorkflowPublisher.publish(sequencer, wf);
+		return wf;
+	}
+
+	/** Publishes the workflow XML with at most maxStepsPerTransaction steps per transaction (defineWorkflow + addSteps). */
+	public WorkflowDefinition publish(ContractSequencer sequencer, Path workflowXml, int maxStepsPerTransaction) throws Exception {
+		WorkflowDefinition wf = WorkflowXmlParser.parse(workflowXml);
+		WorkflowPublisher.publish(sequencer, wf, maxStepsPerTransaction);
 		return wf;
 	}
 

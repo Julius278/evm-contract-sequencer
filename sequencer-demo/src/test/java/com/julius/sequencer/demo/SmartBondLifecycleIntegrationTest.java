@@ -147,7 +147,10 @@ class SmartBondLifecycleIntegrationTest {
 				new org.web3j.tx.gas.StaticGasProvider(java.math.BigInteger.valueOf(10_000_000_000L), java.math.BigInteger.valueOf(12_000_000)));
 
 		var sequencer = deployer.deploy();
+		java.math.BigInteger nonceBefore = web3j.ethGetTransactionCount(operator.getAddress(), DefaultBlockParameterName.LATEST).send().getTransactionCount();
 		deployer.publish(sequencer, java.nio.file.Path.of("workflows", "smart-bond-workflow.xml"));
+		java.math.BigInteger nonceAfter = web3j.ethGetTransactionCount(operator.getAddress(), DefaultBlockParameterName.LATEST).send().getTransactionCount();
+		assertThat(nonceAfter.subtract(nonceBefore)).as("transactions to publish the workflow").isEqualTo(java.math.BigInteger.ONE);
 		deployer.bindContract(sequencer, product, "smart-bond");
 
 		String caller = accountAddress("issuer");

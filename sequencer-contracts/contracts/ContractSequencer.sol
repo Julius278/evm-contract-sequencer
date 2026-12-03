@@ -58,7 +58,7 @@ contract ContractSequencer is IContractSequencer {
     }
 
 
-    string public constant VERSION = "1.3.0";
+    string public constant VERSION = "1.4.0";
 
     address public owner;
     address public xmlRenderer;
@@ -89,74 +89,69 @@ contract ContractSequencer is IContractSequencer {
     }
 
     /*
-     * Definition (written piece by piece to avoid copying nested dynamic structs)
+     * Definition: the complete workflow in one transaction. Nested calldata structs are copied into
+     * storage field by field.
      */
 
     /// @notice Creates a workflow or replaces an existing one with the same id.
-    function defineWorkflow(
-        string memory id,
-        string memory name,
-        bytes4 stateSelector,
-        string memory stateCall,
-        string[] memory stateNames,
-        uint256 finalStateMask
-    ) external onlyOwner {
-        require(stateNames.length > 0 && stateNames.length <= 256, "Invalid state count");
-        bytes32 key = _key(id);
+    function defineWorkflow(WorkflowInput calldata input) external onlyOwner {
+        require(input.stateNames.length > 0 && input.stateNames.length <= 256, "Invalid state count");
+        require(input.roles.length <= 256, "Too many roles");
+        bytes32 key = _key(input.id);
         if (workflows[key].exists) {
             delete workflows[key];
         } else {
-            workflowIds.push(id);
+            workflowIds.push(input.id);
         }
         Workflow storage wf = workflows[key];
         wf.exists = true;
-        wf.id = id;
-        wf.name = name;
-        wf.stateSelector = stateSelector;
-        wf.stateCall = stateCall;
-        for (uint256 i = 0; i < stateNames.length; i++) {
-            wf.stateNames.push(stateNames[i]);
+        wf.id = input.id;
+        wf.name = input.name;
+        wf.stateSelector = input.stateSelector;
+        wf.stateCall = input.stateCall;
+        for (uint256 i = 0; i < input.stateNames.length; i++) {
+            wf.stateNames.push(input.stateNames[i]);
         }
-        wf.finalStateMask = finalStateMask;
-        emit WorkflowDefined(id);
+        wf.finalStateMask = input.finalStateMask;
+        for (uint256 i = 0; i < input.roles.length; i++) {
+            Role storage role = wf.roles.push();
+            role.name = input.roles[i].name;
+            _store(role.condition, input.roles[i].condition);
+        }
+        _addSteps(wf, input.steps);
+        emit WorkflowDefined(input.id);
     }
 
-    function addRole(string calldata workflowId, string calldata name, Condition calldata condition) external onlyOwner {
-        Workflow storage wf = _workflow(_key(workflowId));
-        require(wf.roles.length < 256, "Too many roles");
-        Role storage role = wf.roles.push();
-        role.name = name;
-        _store(role.condition, condition);
+    function addSteps(string calldata workflowId, StepInput[] calldata steps) external onlyOwner {
+        _addSteps(_workflow(_key(workflowId)), steps);
     }
 
-    function addStep(
-        string memory workflowId,
-        string memory id,
-        string memory label,
-        string memory transact,
-        uint256 fromStateMask,
-        uint8 toState,
-        uint256 roleMask,
-        bool optional
-    ) external onlyOwner returns (uint256) {
-        Workflow storage wf = _workflow(_key(workflowId));
-        require(toState < wf.stateNames.length, "Unknown target state");
-        require(roleMask >> wf.roles.length == 0, "Unknown role");
+    function _addSteps(Workflow storage wf, StepInput[] calldata steps) internal {
+        for (uint256 i = 0; i < steps.length; i++) {
+            _addStep(wf, steps[i]);
+        }
+    }
+
+    function _addStep(Workflow storage wf, StepInput calldata input) internal {
+        require(input.toState < wf.stateNames.length, "Unknown target state");
+        require(input.roleMask >> wf.roles.length == 0, "Unknown role");
         Step storage step = wf.steps.push();
-        step.id = id;
-        step.label = label;
-        step.transact = transact;
-        step.fromStateMask = fromStateMask;
-        step.toState = toState;
-        step.roleMask = roleMask;
-        step.optional = optional;
-        return wf.steps.length - 1;
+        step.id = input.id;
+        step.label = input.label;
+        step.transact = input.transact;
+        step.fromStateMask = input.fromStateMask;
+        step.toState = input.toState;
+        step.roleMask = input.roleMask;
+        step.optional = input.optional;
+        for (uint256 i = 0; i < input.params.length; i++) {
+            _storeParam(step.params.push(), input.params[i]);
+        }
+        for (uint256 i = 0; i < input.guards.length; i++) {
+            _store(step.guards.push(), input.guards[i]);
+        }
     }
 
-    function addParam(string calldata workflowId, uint256 stepIndex, Param calldata param) external onlyOwner {
-        Workflow storage wf = _workflow(_key(workflowId));
-        require(stepIndex < wf.steps.length, "Unknown step");
-        Param storage p = wf.steps[stepIndex].params.push();
+    function _storeParam(Param storage p, Param calldata param) internal {
         p.paramType = param.paramType;
         p.name = param.name;
         p.description = param.description;
@@ -167,12 +162,6 @@ contract ContractSequencer is IContractSequencer {
         p.call = param.call;
         p.constantValue = param.constantValue;
         p.byReference = param.byReference;
-    }
-
-    function addGuard(string calldata workflowId, uint256 stepIndex, Condition calldata condition) external onlyOwner {
-        Workflow storage wf = _workflow(_key(workflowId));
-        require(stepIndex < wf.steps.length, "Unknown step");
-        _store(wf.steps[stepIndex].guards.push(), condition);
     }
 
     /// @notice All contracts with this runtime code follow the workflow (e.g. every bond of a factory).
