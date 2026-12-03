@@ -1,0 +1,213 @@
+# How to integrate the sequencer into your application
+
+This guide shows how to make your own state-machine contract "sequencer-ready", deploy the sequencer,
+and get the REST endpoints into a Spring Boot application by adding a Maven dependency.
+
+```
+ your product contract ──(views, sequencer())──▶ ContractSequencer ──▶ SequencerXmlRenderer
+          ▲                                          ▲   evaluateXml(product, caller)
+          │ transactions (wallet)                    │
+   your frontend ◀── XML ── your Spring Boot app + evm-contract-sequencer-spring-boot-starter
+```
+
+## 1. Artifacts
+
+| Artifact | Coordinates | Contains |
+|---|---|---|
+| Maven: contracts and tooling | `com.julius.sequencer:evm-contract-sequencer-contracts` | web3j wrappers `ContractSequencer`, `SequencerXmlRenderer`; `SequencerDeployer`, `WorkflowXmlParser`, `WorkflowPublisher`; the Solidity sources on the classpath under `solidity/` |
+| Maven: Spring Boot starter | `com.julius.sequencer:evm-contract-sequencer-spring-boot-starter` | auto-configuration, REST endpoints, `SequencerClient` (depends on the contracts artifact) |
+| npm: contracts and tooling | `evm-contract-sequencer` (directory `sequencer-contracts/`) | `contracts/IContractSequencer.sol`, `ContractSequencer.sol`, `SequencerXmlRenderer.sol`, `ISequencerXmlRenderer.sol`, `ISequencerReference.sol`; `loadWorkflow` / `publishWorkflow` (ethers v6); CLI `sequencer-validate-workflow` |
+
+The artifacts are not published to a public registry yet. Install them from a checkout:
+
+```bash
+git clone https://github.com/Julius278/evm-contract-sequencer.git
+cd evm-contract-sequencer
+mvn install -pl sequencer-contracts,sequencer-spring-boot-starter -am   # into the local Maven repository
+```
+
+For npm, reference the directory, e.g. `"evm-contract-sequencer": "file:../evm-contract-sequencer/sequencer-contracts"`.
+Add `install-links=true` to your project's `.npmrc` so that the package is installed as a copy, like a
+published package.
+
+## 2. Make your contract sequencer-ready
+
+The sequencer only reads your contract. Nothing has to inherit from a sequencer base contract, but the
+contract must expose what the workflow refers to:
+
+1. **State view**: a view returning the lifecycle state as one value, e.g. `processState()` returning the enum.
+2. **Single-value views** for every condition a user should see:
+   - dates, e.g. `nextPaymentDate()`;
+   - counters, e.g. `pendingTradeCount()`;
+   - flags, e.g. `issuerFunded()`.
+
+   Compound conditions get their own view, e.g. `remainingVolume()`.
+3. **Getters for role addresses** (`issuer()`, `owner()`) and caller-specific views where useful
+   (`balanceOf(address)`, `pendingConfirmationsFor(address)`).
+4. **Optional, recommended:** implement `ISequencerReference`, so that clients can ask the product which
+   sequencer evaluates it:
+
+   ```solidity
+   import "evm-contract-sequencer/contracts/ISequencerReference.sol";
+
+   contract MyProduct is ISequencerReference {
+       address public factory;
+       function sequencer() external view override returns (address) {
+           return ISequencerReference(factory).sequencer(); // or a stored address
+       }
+   }
+   ```
+
+   If the sequencer is referenced by a factory, it can be replaced for all products at once (`setSequencer`).
+   See `sequencer-demo/contracts/SmartBondFactory.sol`.
+
+Products without `sequencer()` (e.g. existing contracts) work as well. The backend then uses the
+configured `sequencer.sequencer-address`.
+
+## 3. Create the workflow XML with the AI skill
+
+The workflow XML maps your contract to states, roles, steps, guards and parameter sources. The Claude
+skill `sequencer-workflow-xml` derives it from the Solidity source.
+
+**Install the skill:**
+- Copy `.claude/skills/sequencer-workflow-xml/` into the `.claude/skills/` directory of your project
+  (project skill), or into `~/.claude/skills/` (available in all projects).
+- The skill is self-contained: procedure in `SKILL.md`, format in `references/workflow-format.md`,
+  example in `references/example-smart-bond-workflow.xml`.
+
+**Use it**, e.g. in Claude Code in your project:
+
+```
+/sequencer-workflow-xml contracts/MyProduct.sol
+```
+
+or simply ask: *"Create the sequencer workflow XML for contracts/MyProduct.sol"*.
+
+The skill:
+1. finds the state machine;
+2. turns modifiers and `require`s into `from` states, roles and guards;
+3. adds parameter sources, with references for long values such as product terms;
+4. writes `<id>-workflow.xml`;
+5. validates the file;
+6. reports **gaps**: views your contract still needs, as Solidity snippets.
+
+**Validate manually:**
+
+```bash
+npx sequencer-validate-workflow workflows/my-product-workflow.xml --abi artifacts/contracts/MyProduct.sol/MyProduct.json
+```
+
+The format is described in `.claude/skills/sequencer-workflow-xml/references/workflow-format.md`.
+
+## 4. Deploy the sequencer and publish the workflow
+
+The sequencer is deployed **once** and then serves any number of products and workflows. The deploying
+account becomes the owner (only the owner can define workflows and bindings).
+
+**Bind your contracts.** Choose one of the two bindings:
+- **Codehash**: all contracts with the same runtime code (e.g. EIP-1167 clones of one implementation)
+  follow the workflow. One call for all future instances.
+- **Contract**: one specific address, e.g. an existing contract. Takes precedence over the codehash.
+
+### Option A: Hardhat / JavaScript (npm package)
+
+```js
+const { ethers } = require("hardhat");
+const { loadWorkflow, publishWorkflow } = require("evm-contract-sequencer");
+
+// make Hardhat compile the sequencer: contracts/SequencerImports.sol
+//   import "evm-contract-sequencer/contracts/ContractSequencer.sol";
+//   import "evm-contract-sequencer/contracts/SequencerXmlRenderer.sol";
+const sequencer = await ethers.deployContract("ContractSequencer");
+const renderer = await ethers.deployContract("SequencerXmlRenderer");
+await (await sequencer.setXmlRenderer(await renderer.getAddress())).wait();
+
+await publishWorkflow(sequencer, loadWorkflow("workflows/my-product-workflow.xml"));
+await (await sequencer.bindContract(myProductAddress, "my-product")).wait();
+// or, for clones:  await sequencer.bindCodehash(ethers.keccak256(await ethers.provider.getCode(clone)), "my-product")
+```
+
+A complete script: `sequencer-demo/scripts/lib/system.js`.
+
+### Option B: Java (Maven artifact `evm-contract-sequencer-contracts`)
+
+```java
+var deployer = new SequencerDeployer(web3j, new RawTransactionManager(web3j, ownerCredentials, chainId), gasProvider);
+ContractSequencer sequencer = deployer.deploy();                       // sequencer + XML renderer
+deployer.publish(sequencer, Path.of("workflows/my-product-workflow.xml"));
+deployer.bindContract(sequencer, myProductAddress, "my-product");      // or bindCodehash(...)
+```
+
+Publishing a new version of a workflow with the same `id` replaces it. The bindings stay.
+
+## 5. Spring Boot: the endpoints by dependency
+
+```xml
+<dependency>
+    <groupId>com.julius.sequencer</groupId>
+    <artifactId>evm-contract-sequencer-spring-boot-starter</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
+
+That is all: the auto-configuration registers the endpoints. Configuration (`application.yml`):
+
+```yaml
+sequencer:
+  rpc-url: https://your-node.example     # ignored if your application defines a Web3j bean
+  sequencer-address: 0x…                 # only for products without sequencer()
+  factory-address: 0x…                   # alternative fallback: factory.sequencer()
+  api:
+    enabled: true                        # false: no endpoints, SequencerClient bean only
+    base-path: /api                      # prefix of the endpoints
+```
+
+**Endpoints:**
+
+| Method | Path | Result |
+|---|---|---|
+| GET | `{base-path}/contracts/{product}/steps?caller=0x…&onlyEnabled=false` | XML rendered on chain (`application/xml`), passed through unchanged |
+| GET | `{base-path}/contracts/{product}/sequencer` | `{"product": "0x…", "sequencer": "0x…"}` |
+| POST | `{base-path}/calldata` | `{"to", "transact", "args"}` → `{"data": "0x…"}`; reference arguments `{"evmstate:call": "…"}` are read from `to` |
+
+- **Errors** are returned as `{"error": "…"}`: 422 with the contract's revert reason, 400 for invalid input.
+- **No signing:** the starter never signs transactions and holds no keys. The user's wallet sends `to` + `data`.
+- **Your own code:** inject `SequencerClient` (`stepsXml(product, caller, onlyEnabled)`, `sequencerOf(product)`)
+  or `TransactionEncoder`. Every bean can be replaced by defining your own (`@ConditionalOnMissingBean`).
+- **Component scanning:** do not scan the package `com.julius.sequencer` from your application. The beans
+  come from the auto-configuration, and scanning would bypass `sequencer.api.enabled`.
+
+## 6. Frontend
+
+The frontend needs no product knowledge. It renders the XML:
+
+1. **Lifecycle:** `seq:lifecycle/seq:stateDef` (the current state has `current="true"`).
+2. **State and status:** `seq:state`, `seq:status` (`ACTION_AVAILABLE`, `WAITING_FOR_OTHER_PARTY`,
+   `WAITING_FOR_CONDITION`, `FINAL`).
+3. **Next step:** `seq:nextStep/@ref` points to a `seq:step`.
+4. **Steps:** each `seq:step` has `enabled`, `optional`, `seq:roles`, `seq:guard`
+   (`actual`/`value`/`satisfied` and the description as text) and `seq:param`.
+5. **Inputs:** prefill them with `seq:param/@value`. For `reference="true"` show the reference only and
+   send `{"evmstate:call": "<call>"}` as the argument.
+6. **Send:** `POST {base-path}/calldata` with `to` = `@target`, `transact` = `seq:step/@transact` and the
+   arguments, then let the wallet send `{to, data}`.
+
+An example implementation is `sequencer-demo/src/main/resources/static/index.html`.
+
+## 7. Without Spring Boot
+
+Everything is available on chain. Any client can call it, e.g. with ethers:
+
+```js
+const product = new ethers.Contract(address, ["function sequencer() view returns (address)"], provider);
+const sequencer = new ethers.Contract(await product.sequencer(),
+  ["function evaluateXml(address,address,bool) view returns (string)"], provider);
+const xml = await sequencer.evaluateXml(address, userAddress, false);
+```
+
+## Notes
+
+- `evaluateXml` runs as `eth_call`, so it costs no gas. It is still subject to the node's gas cap for
+  `eth_call` (about 2 M gas for the demo workflow). `onlyEnabled=true` reduces it.
+- Contract sizes are checked against EIP-170. The sequencer and the renderer are separate contracts and can be replaced
+  independently (`setXmlRenderer`, `setSequencer` in your factory).

@@ -1,0 +1,94 @@
+package com.julius.sequencer.workflow;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.ByteArrayInputStream;
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+
+import org.junit.jupiter.api.Test;
+
+import com.julius.sequencer.contracts.ContractSequencer;
+import com.julius.sequencer.workflow.WorkflowDefinition.ArgKind;
+import com.julius.sequencer.workflow.WorkflowDefinition.Op;
+import com.julius.sequencer.workflow.WorkflowDefinition.OperandKind;
+
+class WorkflowXmlParserTest {
+
+	private WorkflowDefinition smartBond() throws Exception {
+		try (var in = getClass().getResourceAsStream("/workflows/smart-bond-workflow.xml")) {
+			return WorkflowXmlParser.parse(in, "smart-bond-workflow.xml");
+		}
+	}
+
+	@Test
+	void parsesStatesRolesStepsAndGuards() throws Exception {
+		WorkflowDefinition wf = smartBond();
+		assertThat(wf.id()).isEqualTo("smart-bond");
+		assertThat(wf.stateCall()).isEqualTo("processState()(uint8)");
+		assertThat(wf.states()).hasSize(7);
+		assertThat(wf.finalStateMask()).isEqualTo(BigInteger.valueOf(0b1110000));
+		assertThat(wf.roles()).extracting(WorkflowDefinition.Role::name).containsExactly("issuer", "investor", "holder", "confirmer");
+		assertThat(wf.roles().get(2).condition().argKind()).isEqualTo(ArgKind.CALLER);
+		assertThat(wf.roles().get(2).condition().op()).isEqualTo(Op.GT);
+
+		var cancel = wf.steps().stream().filter(s -> s.id().equals("cancelIssuance")).findFirst().orElseThrow();
+		assertThat(wf.fromStateMask(cancel)).isEqualTo(BigInteger.valueOf(0b11));
+		assertThat(cancel.optional()).isTrue();
+
+		var payCoupon = wf.steps().stream().filter(s -> s.id().equals("payCoupon")).findFirst().orElseThrow();
+		assertThat(payCoupon.transact()).isEqualTo("initiateSettlement()");
+		assertThat(payCoupon.guards().get(1).operandKind()).isEqualTo(OperandKind.NOW);
+	}
+
+	@Test
+	void parsesParameterSourcesAndReferences() throws Exception {
+		var subscribe = smartBond().steps().stream().filter(s -> s.id().equals("subscribe")).findFirst().orElseThrow();
+		var withParty = subscribe.params().get(0);
+		var tradeData = subscribe.params().get(1);
+		var position = subscribe.params().get(2);
+		var settlementData = subscribe.params().get(4);
+		assertThat(withParty.call()).isEqualTo("issuer()(address)");
+		assertThat(tradeData.byReference()).isTrue();
+		assertThat(tradeData.call()).isEqualTo("securityData()(string)");
+		assertThat(position.call()).isNull();
+		assertThat(position.constant()).isNull();
+		assertThat(settlementData.constant()).isEqualTo("subscription");
+
+		// encoded as the sequencer stores it
+		ContractSequencer.Param encoded = WorkflowPublisher.toContract(settlementData);
+		assertThat(encoded.sourceKind).isEqualTo(BigInteger.ONE);
+		assertThat(encoded.constantValue).hasSize(96); // abi.encode("subscription"): offset, length, data
+		ContractSequencer.Param reference = WorkflowPublisher.toContract(tradeData);
+		assertThat(reference.sourceKind).isEqualTo(BigInteger.TWO);
+		assertThat(reference.byReference).isTrue();
+	}
+
+	@Test
+	void rejectsInvalidDefinitions() {
+		assertThatThrownBy(() -> parse("""
+				<wf:state evmstate:call="state()(uint8)"><wf:value index="0" name="A"/></wf:state>
+				<wf:steps><wf:step id="s" from="A" to="B" transact="go()"/></wf:steps>"""))
+				.hasMessageContaining("Unknown state 'B'");
+		assertThatThrownBy(() -> parse("""
+				<wf:state evmstate:call="name()(string)"><wf:value index="0" name="A"/></wf:state><wf:steps/>"""))
+				.hasMessageContaining("single 32-byte value");
+		assertThatThrownBy(() -> parse("""
+				<wf:state evmstate:call="state()(uint8)"><wf:value index="0" name="A"/></wf:state>
+				<wf:steps><wf:step id="s" from="A" to="A" transact="go(string)">
+				<wf:param type="string" name="x" evmstate:call="data(address)(string)" arg="$caller" reference="true"/>
+				</wf:step></wf:steps>"""))
+				.hasMessageContaining("references must be reads without argument");
+		assertThatThrownBy(() -> parse("""
+				<wf:state evmstate:call="state()(uint8)"><wf:value index="0" name="A"/></wf:state>
+				<wf:steps><wf:step id="s" from="A" to="A" transact="go(uint256)"/></wf:steps>"""))
+				.hasMessageContaining("params do not match");
+	}
+
+	private static WorkflowDefinition parse(String body) {
+		String xml = "<wf:workflow xmlns:wf=\"urn:evm-contract-sequencer:workflow:1.0\" xmlns:evmstate=\"urn:evm:state:1.0\" id=\"x\" name=\"x\">"
+				+ body + "</wf:workflow>";
+		return WorkflowXmlParser.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), "test");
+	}
+}

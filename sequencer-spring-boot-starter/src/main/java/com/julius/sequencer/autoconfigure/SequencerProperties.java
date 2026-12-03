@@ -1,0 +1,27 @@
+package com.julius.sequencer.autoconfigure;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+/**
+ * Configuration of the evm-contract-sequencer starter.
+ *
+ * @param rpcUrl           JSON-RPC endpoint of the chain (used if the application defines no Web3j bean)
+ * @param sequencerAddress fallback for products without sequencer(): this ContractSequencer
+ * @param factoryAddress   fallback for products without sequencer(): the sequencer() of this factory
+ * @param api              REST endpoints of the starter
+ */
+@ConfigurationProperties("sequencer")
+public record SequencerProperties(
+		@DefaultValue("http://127.0.0.1:8545") String rpcUrl,
+		String sequencerAddress,
+		String factoryAddress,
+		@DefaultValue Api api) {
+
+	/**
+	 * @param enabled  registers the REST endpoints (GET {basePath}/contracts/{product}/steps, ...)
+	 * @param basePath path prefix of the endpoints
+	 */
+	public record Api(@DefaultValue("true") boolean enabled, @DefaultValue("/api") String basePath) {
+	}
+}

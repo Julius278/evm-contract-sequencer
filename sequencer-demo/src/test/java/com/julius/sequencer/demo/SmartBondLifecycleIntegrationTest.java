@@ -1,0 +1,245 @@
+package com.julius.sequencer.demo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+import org.web3j.protocol.Web3j;
+import org.web3j.protocol.core.DefaultBlockParameterName;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+/**
+ * Walks a bond through its lifecycle via the REST API like the frontend does: it reads the XML the
+ * sequencer renders on chain (next step, transact signature, suggested values) and adds only what a
+ * user would type in. The backend passes the XML through and signs the transaction (demo wallet).
+ *
+ * Needs a running node with the demo deployment: {@code npm run node}, {@code npm run deploy:demo},
+ * then {@code SEQUENCER_IT_RPC_URL=http://127.0.0.1:8545 mvn test}.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("demo")
+@EnabledIfEnvironmentVariable(named = "SEQUENCER_IT_RPC_URL", matches = ".+")
+class SmartBondLifecycleIntegrationTest {
+
+	static final int EIP170_MAX_RUNTIME = 24576;
+	static final String SEQ = "urn:evm-contract-sequencer:result:1.0";
+
+	@DynamicPropertySource
+	static void rpc(DynamicPropertyRegistry registry) {
+		registry.add("sequencer.rpc-url", () -> System.getenv("SEQUENCER_IT_RPC_URL"));
+	}
+
+	@Autowired
+	MockMvc mvc;
+
+	@Autowired
+	Web3j web3j;
+
+	final ObjectMapper json = new ObjectMapper();
+
+	@Test
+	void followsTheSequencerThroughTheLifecycle() throws Exception {
+		JsonNode deployment = getJson("/api/demo/deployment");
+		JsonNode target = deployment.get("targets").get(0);
+		String product = target.get("address").asText();
+
+		for (String field : List.of("sequencer", "xmlRenderer", "factory", "settlementToken", "bondImplementation")) {
+			assertDeployedCodeWithinEip170(deployment.get(field).asText());
+		}
+		assertDeployedCodeWithinEip170(product);
+		assertThat(getJson("/api/contracts/" + product + "/sequencer").get("sequencer").asText())
+				.isEqualToIgnoringCase(deployment.get("sequencer").asText());
+
+		List<String> visited = new ArrayList<>();
+		Map<String, Object> subscription = Map.of("position", 500, "paymentAmount", -500);
+		visited.add(executeNext(product, "issuer", "initIssuancePhase", Map.of()));
+		visited.add(executeNext(product, "investorA", "subscribe", subscription));
+		visited.add(executeNext(product, "issuer", "confirmSubscription", Map.of()));
+		visited.add(executeNext(product, "investorB", "subscribe", subscription));
+		visited.add(executeNext(product, "issuer", "confirmSubscription", Map.of()));
+		visited.add(executeNext(product, "issuer", "terminateIssuancePhase", Map.of()));
+		for (JsonNode couponDate : target.get("couponDates")) {
+			advanceTo(couponDate.asLong());
+			visited.add(executeNext(product, "issuer", "payCoupon", Map.of()));
+		}
+		visited.add(executeNext(product, "issuer", "initRedemptionPhase", Map.of()));
+		visited.add(executeNext(product, "issuer", "redeem", Map.of()));
+
+		Element end = stepsXml(product, accountAddress("issuer"));
+		Element state = first(end, "state");
+		assertThat(state.getAttribute("name")).isEqualTo("Matured");
+		assertThat(state.getAttribute("final")).isEqualTo("true");
+		assertThat(first(end, "status").getTextContent()).isEqualTo("FINAL");
+		assertThat(end.getElementsByTagNameNS(SEQ, "step").getLength()).isZero();
+		assertThat(visited).first().isEqualTo("initIssuancePhase -> IssuancePhase");
+		assertThat(visited).last().isEqualTo("redeem -> Matured");
+	}
+
+	@Test
+	void passesTheOnChainXmlThroughAndTheContractDecidesWhatIsAllowed() throws Exception {
+		String product = getJson("/api/demo/deployment").get("targets").get(1).get("address").asText();
+
+		String xml = mvc.perform(get("/api/contracts/" + product + "/steps")).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		assertThat(xml).startsWith("<?xml").contains("xmlns:evmstate=\"urn:evm:state:1.0\"")
+				.contains("evmstate:call=\"processState()(uint8)\"")
+				.contains("<seq:nextStep ref=\"initIssuancePhase\" transact=\"initIssuancePhase()\"/>")
+				.contains("<seq:stateDef value=\"0\" name=\"NotIssued\" final=\"false\" current=\"true\"/>");
+
+		String error = mvc.perform(post("/api/demo/transactions").contentType(MediaType.APPLICATION_JSON)
+				.content(json.writeValueAsString(Map.of("account", "investorA", "to", product, "transact", "initIssuancePhase()", "args", List.of()))))
+				.andExpect(status().isUnprocessableEntity()).andReturn().getResponse().getContentAsString();
+		assertThat(error).contains("Only the issuer");
+
+		JsonNode calldata = postJson("/api/calldata", Map.of("to", product, "transact", "initIssuancePhase()", "args", List.of()));
+		assertThat(calldata.get("data").asText()).hasSize(10); // selector only
+
+		// references are resolved on the product when encoding: securityData() ends up in the calldata
+		JsonNode withReference = postJson("/api/calldata", Map.of("to", product,
+				"transact", "inceptTrade(address,string,int256,int256,string)",
+				"args", List.of(product, Map.of("evmstate:call", "securityData()(string)"), 1, -1, "x")));
+		assertThat(withReference.get("data").asText()).contains("3c7370663a426f6e645465726d73"); // "<spf:BondTerms"
+
+		// onlyEnabled: an investor can do nothing in NotIssued -> no steps, same state and status
+		String filtered = mvc.perform(get("/api/contracts/" + product + "/steps?onlyEnabled=true&caller=" + accountAddress("investorA")))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		assertThat(filtered).contains("onlyEnabled=\"true\"").contains("<seq:status>WAITING_FOR_OTHER_PARTY</seq:status>")
+				.doesNotContain("<seq:step ");
+	}
+
+	/**
+	 * The Java tooling of evm-contract-sequencer-contracts (SequencerDeployer, WorkflowPublisher) produces the
+	 * same on-chain workflow as the JavaScript tooling used by npm run deploy:demo.
+	 */
+	@Test
+	void javaDeployerAndPublisherMatchTheJavascriptTooling() throws Exception {
+		JsonNode deployment = getJson("/api/demo/deployment");
+		String product = deployment.get("targets").get(1).get("address").asText();
+		var operator = org.web3j.crypto.Credentials.create("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
+		var deployer = new com.julius.sequencer.workflow.SequencerDeployer(web3j,
+				new org.web3j.tx.RawTransactionManager(web3j, operator, 31337),
+				new org.web3j.tx.gas.StaticGasProvider(java.math.BigInteger.valueOf(10_000_000_000L), java.math.BigInteger.valueOf(12_000_000)));
+
+		var sequencer = deployer.deploy();
+		deployer.publish(sequencer, java.nio.file.Path.of("workflows", "smart-bond-workflow.xml"));
+		deployer.bindContract(sequencer, product, "smart-bond");
+
+		String caller = accountAddress("issuer");
+		String viaJava = sequencer.evaluateXml(product, caller).send();
+		String viaJs = mvc.perform(get("/api/contracts/" + product + "/steps?caller=" + caller)).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		java.util.function.UnaryOperator<String> withoutSequencerAddress = xml -> xml.replaceFirst("sequencer=\"0x[0-9a-f]{40}\"", "")
+				.replaceFirst("timestamp=\"[^\"]+\"", "");
+		assertThat(withoutSequencerAddress.apply(viaJava)).isEqualTo(withoutSequencerAddress.apply(viaJs));
+	}
+
+	/** Reads the next step from the XML, fills its arguments from the suggested values and user input, sends it. */
+	private String executeNext(String product, String account, String expected, Map<String, Object> userInput) throws Exception {
+		Element root = stepsXml(product, accountAddress(account));
+		String ref = first(root, "nextStep").getAttribute("ref");
+		assertThat(ref).as("next step for " + account).isEqualTo(expected);
+		Element step = stepById(root, ref);
+		List<Object> args = new ArrayList<>();
+		NodeList params = step.getElementsByTagNameNS(SEQ, "param");
+		for (int i = 0; i < params.getLength(); i++) {
+			Element p = (Element) params.item(i);
+			String name = p.getAttribute("name");
+			Object value = userInput.containsKey(name) ? userInput.get(name)
+					: "true".equals(p.getAttribute("reference")) ? Map.of("evmstate:call", p.getAttributeNS("urn:evm:state:1.0", "call"))
+					: p.hasAttribute("value") ? p.getAttribute("value") : null;
+			assertThat(value).as(expected + "." + name).isNotNull();
+			args.add(value);
+		}
+		Map<String, Object> body = new HashMap<>();
+		body.put("account", account);
+		body.put("to", product);
+		body.put("transact", step.getAttribute("transact"));
+		body.put("args", args);
+		postJson("/api/demo/transactions", body);
+		String after = first(stepsXml(product, accountAddress(account)), "state").getAttribute("name");
+		return expected + " -> " + after;
+	}
+
+	private Element stepsXml(String product, String caller) throws Exception {
+		String xml = mvc.perform(get("/api/contracts/" + product + "/steps?caller=" + caller)).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		assertThat(xml).as("product terms are only referenced").doesNotContain("BondTerms");
+		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		factory.setNamespaceAware(true);
+		Document doc = factory.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+		return doc.getDocumentElement();
+	}
+
+	private static Element first(Element root, String localName) {
+		return (Element) root.getElementsByTagNameNS(SEQ, localName).item(0);
+	}
+
+	private static Element stepById(Element root, String id) {
+		NodeList steps = root.getElementsByTagNameNS(SEQ, "step");
+		for (int i = 0; i < steps.getLength(); i++) {
+			if (((Element) steps.item(i)).getAttribute("id").equals(id)) {
+				return (Element) steps.item(i);
+			}
+		}
+		throw new AssertionError("step " + id + " not in XML");
+	}
+
+	private void advanceTo(long timestamp) throws Exception {
+		long now = getJson("/api/demo/time").get("timestamp").asLong();
+		if (timestamp > now) {
+			mvc.perform(post("/api/demo/advance-time?seconds=" + (timestamp - now))).andExpect(status().isOk());
+		}
+	}
+
+	private void assertDeployedCodeWithinEip170(String contract) throws Exception {
+		String code = web3j.ethGetCode(contract, DefaultBlockParameterName.LATEST).send().getCode();
+		assertThat((code.length() - 2) / 2).as(contract).isPositive().isLessThanOrEqualTo(EIP170_MAX_RUNTIME);
+	}
+
+	private String accountAddress(String name) throws Exception {
+		for (JsonNode a : getJson("/api/demo/accounts")) {
+			if (a.get("name").asText().equals(name)) {
+				return a.get("address").asText();
+			}
+		}
+		throw new IllegalArgumentException(name);
+	}
+
+	private JsonNode getJson(String url) throws Exception {
+		String body = mvc.perform(get(url).accept(MediaType.APPLICATION_JSON)).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		return json.readTree(body);
+	}
+
+	private JsonNode postJson(String url, Object body) throws Exception {
+		String response = mvc.perform(post(url).accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+				.content(json.writeValueAsString(body))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		return json.readTree(response);
+	}
+}

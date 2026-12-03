@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Workflow definition of the SmartBond example product (ERC-6123 / ISDC).
+
+  Source of truth for the on-chain ContractSequencer: it is written to the sequencer with
+  defineWorkflow / addRole / addStep / addGuard (Java: WorkflowPublisher, Hardhat tests:
+  test/helpers/workflow.js). Reads on the product use the evmstate:call notation of the ERC-8100
+  product term templates: "function(inputs)(outputs)". The wf:* elements and the attributes
+  transact, op, value, arg, from, to, roles and optional are specific to this sequencer.
+
+  Parameters: <wf:param type name description/> with an optional source of the suggested value:
+    evmstate:call (+ arg) = read on the product, value = constant. The sequencer returns the
+    ABI-encoded value, so frontends can prefill the transaction without knowing the product.
+    reference="true": the value (e.g. the product terms) is never returned, only the evmstate:call;
+    the client passes the reference and it is resolved on the product when the transaction is encoded.
+
+  Conditions (roles and guards):  <evmstate:call> <op> <value>
+    op     eq | neq | gt | gte | lt | lte   (unsigned 256-bit comparison)
+    value  number | true | false | $caller (the account asking) | $now (block timestamp)
+    arg    optional single argument of the read: $caller or a number
+
+  The same ISDC function can appear as different business steps depending on the state
+  (initiateSettlement = coupon payment or redemption, inceptTrade = subscription or secondary trade).
+  Steps are evaluated in document order; the next step is the first enabled step that is not optional.
+-->
+<wf:workflow
+    xmlns:wf="urn:evm-contract-sequencer:workflow:1.0"
+    xmlns:evmstate="urn:evm:state:1.0"
+    id="smart-bond"
+    name="Smart Bond (ERC-6123)">
+
+    <wf:state evmstate:call="processState()(uint8)">
+        <wf:value index="0" name="NotIssued"/>
+        <wf:value index="1" name="IssuancePhase"/>
+        <wf:value index="2" name="Issued"/>
+        <wf:value index="3" name="RedemptionPhase"/>
+        <wf:value index="4" name="Matured" final="true"/>
+        <wf:value index="5" name="Defaulted" final="true"/>
+        <wf:value index="6" name="Cancelled" final="true"/>
+    </wf:state>
+
+    <wf:roles>
+        <wf:role name="issuer" evmstate:call="issuer()(address)" op="eq" value="$caller"
+                 description="Caller is the issuer"/>
+        <wf:role name="investor" evmstate:call="issuer()(address)" op="neq" value="$caller"
+                 description="Caller is not the issuer"/>
+        <wf:role name="holder" evmstate:call="balanceOf(address)(uint256)" arg="$caller" op="gt" value="0"
+                 description="Caller holds bond units"/>
+        <wf:role name="confirmer" evmstate:call="pendingConfirmationsFor(address)(uint256)" arg="$caller" op="gt" value="0"
+                 description="A pending trade waits for the caller's confirmation"/>
+    </wf:roles>
+
+    <wf:steps>
+        <!-- NotIssued -->
+        <wf:step id="initIssuancePhase" label="Open the issuance phase"
+                 from="NotIssued" to="IssuancePhase" roles="issuer"
+                 transact="initIssuancePhase()"/>
+
+        <!-- IssuancePhase -->
+        <wf:step id="confirmSubscription" label="Confirm (allocate) a subscription"
+                 from="IssuancePhase" to="IssuancePhase" roles="confirmer"
+                 transact="confirmTrade(address,string,int256,int256,string)">
+            <wf:param type="address" name="withParty" description="Party that incepted the trade"
+                      evmstate:call="confirmationWithParty(address)(address)" arg="$caller"/>
+            <wf:param type="string" name="tradeData" description="Product terms of the bond"
+                      evmstate:call="securityData()(string)" reference="true"/>
+            <wf:param type="int256" name="position" description="Position from the confirming party's view"
+                      evmstate:call="confirmationPosition(address)(int256)" arg="$caller"/>
+            <wf:param type="int256" name="paymentAmount" description="Payment from the confirming party's view (negative = pays)"
+                      evmstate:call="confirmationPaymentAmount(address)(int256)" arg="$caller"/>
+            <wf:param type="string" name="initialSettlementData" description="Settlement reference of the inception"
+                      evmstate:call="confirmationSettlementData(address)(string)" arg="$caller"/>
+            <wf:guard evmstate:call="pendingTradeCount()(uint256)" op="gt" value="0"
+                      description="Subscription waiting for confirmation"/>
+        </wf:step>
+        <wf:step id="subscribe" label="Subscribe (incept trade with the issuer)"
+                 from="IssuancePhase" to="IssuancePhase" roles="investor"
+                 transact="inceptTrade(address,string,int256,int256,string)">
+            <wf:param type="address" name="withParty" description="Issuer of the bond (seller in the subscription)"
+                      evmstate:call="issuer()(address)"/>
+            <wf:param type="string" name="tradeData" description="Product terms of the bond"
+                      evmstate:call="securityData()(string)" reference="true"/>
+            <wf:param type="int256" name="position" description="Notional to subscribe (positive = buy)"/>
+            <wf:param type="int256" name="paymentAmount" description="Price to pay in settlement tokens, negative (= you pay)"/>
+            <wf:param type="string" name="initialSettlementData" description="Settlement reference" value="subscription"/>
+            <wf:guard evmstate:call="remainingVolume()(uint256)" op="gt" value="0"
+                      description="Issuance volume not exhausted"/>
+        </wf:step>
+        <wf:step id="terminateIssuancePhase" label="Close the issuance and issue the bond"
+                 from="IssuancePhase" to="Issued" roles="issuer"
+                 transact="terminateIssuancePhase()">
+            <wf:guard evmstate:call="totalSubscribed()(uint256)" op="gt" value="0"
+                      description="At least one subscription settled"/>
+        </wf:step>
+        <wf:step id="cancelIssuance" label="Cancel the issuance"
+                 from="NotIssued IssuancePhase" to="Cancelled" roles="issuer" optional="true"
+                 transact="cancelIssuance()"/>
+
+        <!-- Issued -->
+        <wf:step id="payCoupon" label="Pay the next coupon"
+                 from="Issued" to="Issued" roles="issuer"
+                 transact="initiateSettlement()">
+            <wf:guard evmstate:call="couponsRemaining()(uint256)" op="gt" value="0"
+                      description="Open coupons left"/>
+            <wf:guard evmstate:call="nextPaymentDate()(uint256)" op="lte" value="$now"
+                      description="Coupon date reached"/>
+            <wf:guard evmstate:call="paymentDeadline()(uint256)" op="gte" value="$now"
+                      description="Grace period not exceeded"/>
+            <wf:guard evmstate:call="issuerFunded()(bool)" op="eq" value="true"
+                      description="Issuer holds and approved the coupon amount"/>
+        </wf:step>
+        <wf:step id="initRedemptionPhase" label="Start the redemption at maturity"
+                 from="Issued" to="RedemptionPhase" roles="issuer"
+                 transact="initRedemptionPhase()">
+            <wf:guard evmstate:call="couponsRemaining()(uint256)" op="eq" value="0"
+                      description="All coupons paid"/>
+            <wf:guard evmstate:call="maturityDate()(uint256)" op="lte" value="$now"
+                      description="Maturity date reached"/>
+        </wf:step>
+        <wf:step id="confirmSecondaryTrade" label="Confirm a secondary market trade"
+                 from="Issued" to="Issued" roles="confirmer" optional="true"
+                 transact="confirmTrade(address,string,int256,int256,string)">
+            <wf:param type="address" name="withParty" description="Party that incepted the trade"
+                      evmstate:call="confirmationWithParty(address)(address)" arg="$caller"/>
+            <wf:param type="string" name="tradeData" description="Product terms of the bond"
+                      evmstate:call="securityData()(string)" reference="true"/>
+            <wf:param type="int256" name="position" description="Position from the confirming party's view"
+                      evmstate:call="confirmationPosition(address)(int256)" arg="$caller"/>
+            <wf:param type="int256" name="paymentAmount" description="Payment from the confirming party's view (negative = pays)"
+                      evmstate:call="confirmationPaymentAmount(address)(int256)" arg="$caller"/>
+            <wf:param type="string" name="initialSettlementData" description="Settlement reference of the inception"
+                      evmstate:call="confirmationSettlementData(address)(string)" arg="$caller"/>
+            <wf:guard evmstate:call="pendingTradeCount()(uint256)" op="gt" value="0"
+                      description="Trade waiting for confirmation"/>
+        </wf:step>
+        <wf:step id="inceptSecondaryTrade" label="Incept a secondary market trade"
+                 from="Issued" to="Issued" optional="true"
+                 transact="inceptTrade(address,string,int256,int256,string)">
+            <wf:param type="address" name="withParty" description="Counterparty of the trade"/>
+            <wf:param type="string" name="tradeData" description="Product terms of the bond"
+                      evmstate:call="securityData()(string)" reference="true"/>
+            <wf:param type="int256" name="position" description="Notional (positive = buy, negative = sell)"/>
+            <wf:param type="int256" name="paymentAmount" description="Price, opposite sign of the position"/>
+            <wf:param type="string" name="initialSettlementData" description="Settlement reference" value="secondary"/>
+            <wf:guard evmstate:call="holderCount()(uint256)" op="gt" value="0"
+                      description="Bond has holders"/>
+        </wf:step>
+
+        <!-- RedemptionPhase -->
+        <wf:step id="redeem" label="Repay the notional"
+                 from="RedemptionPhase" to="Matured" roles="issuer"
+                 transact="initiateSettlement()">
+            <wf:guard evmstate:call="nextPaymentDate()(uint256)" op="lte" value="$now"
+                      description="Maturity date reached"/>
+            <wf:guard evmstate:call="paymentDeadline()(uint256)" op="gte" value="$now"
+                      description="Grace period not exceeded"/>
+            <wf:guard evmstate:call="issuerFunded()(bool)" op="eq" value="true"
+                      description="Issuer holds and approved the redemption amount"/>
+        </wf:step>
+
+        <!-- Issued or RedemptionPhase: payment overdue -->
+        <wf:step id="declareDefault" label="Declare default (payment overdue)"
+                 from="Issued RedemptionPhase" to="Defaulted"
+                 transact="declareDefault()">
+            <wf:guard evmstate:call="paymentDeadline()(uint256)" op="lt" value="$now"
+                      description="Payment deadline exceeded"/>
+        </wf:step>
+    </wf:steps>
+</wf:workflow>

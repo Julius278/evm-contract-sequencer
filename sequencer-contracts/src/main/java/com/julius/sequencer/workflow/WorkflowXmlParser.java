@@ -1,0 +1,213 @@
+package com.julius.sequencer.workflow;
+
+import java.io.InputStream;
+import java.math.BigInteger;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+
+import com.julius.sequencer.abi.EvmCall;
+import com.julius.sequencer.workflow.WorkflowDefinition.ArgKind;
+import com.julius.sequencer.workflow.WorkflowDefinition.Condition;
+import com.julius.sequencer.workflow.WorkflowDefinition.Op;
+import com.julius.sequencer.workflow.WorkflowDefinition.OperandKind;
+import com.julius.sequencer.workflow.WorkflowDefinition.Param;
+import com.julius.sequencer.workflow.WorkflowDefinition.Role;
+import com.julius.sequencer.workflow.WorkflowDefinition.State;
+import com.julius.sequencer.workflow.WorkflowDefinition.Step;
+
+/**
+ * Parses and validates a workflow XML definition. Same rules as js/workflow.js (npm package).
+ */
+public final class WorkflowXmlParser {
+
+	public static final String WF_NS = "urn:evm-contract-sequencer:workflow:1.0";
+	public static final String EVMSTATE_NS = "urn:evm:state:1.0";
+
+	/** Return types roles and guards can compare (one 32-byte word). */
+	private static final Set<String> WORD_TYPES = Set.of("bool", "address", "bytes32");
+
+	private WorkflowXmlParser() {
+	}
+
+	public static WorkflowDefinition parse(Path file) {
+		try (InputStream in = Files.newInputStream(file)) {
+			return parse(in, file.toString());
+		} catch (java.io.IOException e) {
+			throw new IllegalArgumentException("Cannot read " + file + ": " + e.getMessage(), e);
+		}
+	}
+
+	public static WorkflowDefinition parse(InputStream xml, String source) {
+		Element root = load(xml).getDocumentElement();
+		if (!WF_NS.equals(root.getNamespaceURI()) || !"workflow".equals(root.getLocalName())) {
+			throw new IllegalArgumentException(source + ": root element must be wf:workflow");
+		}
+		Element stateElement = single(root, "state");
+		String stateCall = requireWordCall(stateElement.getAttributeNS(EVMSTATE_NS, "call"), source);
+
+		List<State> states = new ArrayList<>();
+		for (Element value : children(stateElement, "value")) {
+			int index = Integer.parseInt(value.getAttribute("index"));
+			if (index != states.size()) {
+				throw new IllegalArgumentException(source + ": state indices must be 0..n-1 in order, got " + index);
+			}
+			states.add(new State(index, value.getAttribute("name"), Boolean.parseBoolean(value.getAttribute("final"))));
+		}
+
+		List<Role> roles = new ArrayList<>();
+		Element rolesElement = optional(root, "roles");
+		if (rolesElement != null) {
+			for (Element role : children(rolesElement, "role")) {
+				roles.add(new Role(role.getAttribute("name"), condition(role, source)));
+			}
+		}
+
+		List<Step> steps = new ArrayList<>();
+		for (Element step : children(single(root, "steps"), "step")) {
+			String transact = step.getAttribute("transact");
+			List<Param> params = children(step, "param").stream().map(p -> param(p, source)).toList();
+			List<Condition> guards = children(step, "guard").stream().map(g -> condition(g, source)).toList();
+			steps.add(new Step(step.getAttribute("id"),
+					step.hasAttribute("label") ? step.getAttribute("label") : step.getAttribute("id"),
+					transact, params, words(step.getAttribute("from")), step.getAttribute("to"),
+					words(step.getAttribute("roles")), Boolean.parseBoolean(step.getAttribute("optional")), guards));
+		}
+
+		WorkflowDefinition wf = new WorkflowDefinition(root.getAttribute("id"), root.getAttribute("name"), stateCall,
+				List.copyOf(states), List.copyOf(roles), List.copyOf(steps), source);
+		for (Step step : wf.steps()) {
+			wf.fromStateMask(step);
+			wf.stateIndex(step.to());
+			wf.roleMask(step);
+			List<String> types = EvmCall.parse(step.transact()).inputs();
+			if (!types.equals(step.params().stream().map(Param::type).toList())) {
+				throw new IllegalArgumentException(source + ": step " + step.id() + " params do not match " + step.transact());
+			}
+		}
+		return wf;
+	}
+
+	private static Param param(Element e, String source) {
+		String type = e.getAttribute("type");
+		String name = e.getAttribute("name");
+		boolean byReference = Boolean.parseBoolean(e.getAttribute("reference"));
+		String call = e.getAttributeNS(EVMSTATE_NS, "call");
+		if (!call.isEmpty()) {
+			EvmCall parsed = EvmCall.parse(call);
+			if (parsed.outputs().size() != 1 || !parsed.outputs().get(0).equals(type)) {
+				throw new IllegalArgumentException(source + ": " + call + " must return exactly the parameter type " + type);
+			}
+			Object[] arg = arg(e, call, parsed.inputs().size(), source);
+			if (byReference && arg[0] != ArgKind.NONE) {
+				throw new IllegalArgumentException(source + ": " + call + ": references must be reads without argument");
+			}
+			return new Param(type, name, e.getAttribute("description"), call, (ArgKind) arg[0], (BigInteger) arg[1], null, byReference);
+		}
+		if (byReference) {
+			throw new IllegalArgumentException(source + ": parameter " + name + ": reference=\"true\" needs an evmstate:call");
+		}
+		String constant = e.hasAttribute("value") ? e.getAttribute("value") : null;
+		return new Param(type, name, e.getAttribute("description"), null, ArgKind.NONE, BigInteger.ZERO, constant, false);
+	}
+
+	private static Condition condition(Element e, String source) {
+		String call = requireWordCall(e.getAttributeNS(EVMSTATE_NS, "call"), source);
+		Object[] arg = arg(e, call, EvmCall.parse(call).inputs().size(), source);
+		Op op = Op.of(e.hasAttribute("op") ? e.getAttribute("op") : "eq");
+		String value = e.hasAttribute("value") ? e.getAttribute("value") : "true";
+		OperandKind kind = switch (value) {
+			case "$caller" -> OperandKind.CALLER;
+			case "$now" -> OperandKind.NOW;
+			default -> OperandKind.CONSTANT;
+		};
+		BigInteger operand = kind == OperandKind.CONSTANT ? number(value) : BigInteger.ZERO;
+		return new Condition(call, (ArgKind) arg[0], (BigInteger) arg[1], op, kind, operand, e.getAttribute("description"));
+	}
+
+	private static Object[] arg(Element e, String call, int inputs, String source) {
+		if (e.hasAttribute("arg")) {
+			if (inputs != 1) {
+				throw new IllegalArgumentException(source + ": arg given but " + call + " takes no single argument");
+			}
+			return "$caller".equals(e.getAttribute("arg")) ? new Object[] { ArgKind.CALLER, BigInteger.ZERO }
+					: new Object[] { ArgKind.CONSTANT, number(e.getAttribute("arg")) };
+		}
+		if (inputs != 0) {
+			throw new IllegalArgumentException(source + ": " + call + " needs an arg attribute");
+		}
+		return new Object[] { ArgKind.NONE, BigInteger.ZERO };
+	}
+
+	private static String requireWordCall(String call, String source) {
+		EvmCall parsed = EvmCall.parse(call);
+		if (parsed.outputs().size() != 1) {
+			throw new IllegalArgumentException(source + ": " + call + " must return exactly one value");
+		}
+		String type = parsed.outputs().get(0);
+		if (!(WORD_TYPES.contains(type) || type.matches("u?int\\d*"))) {
+			throw new IllegalArgumentException(source + ": " + call + " must return a single 32-byte value (uint, bool, address, bytes32)");
+		}
+		return call;
+	}
+
+	private static BigInteger number(String value) {
+		return switch (value) {
+			case "true" -> BigInteger.ONE;
+			case "false" -> BigInteger.ZERO;
+			default -> value.startsWith("0x") ? new BigInteger(value.substring(2), 16) : new BigInteger(value);
+		};
+	}
+
+	private static List<String> words(String value) {
+		return value == null || value.isBlank() ? List.of() : Arrays.asList(value.trim().split("\\s+"));
+	}
+
+	private static Document load(InputStream xml) {
+		try {
+			DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+			factory.setNamespaceAware(true);
+			factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+			factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+			return factory.newDocumentBuilder().parse(xml);
+		} catch (Exception e) {
+			throw new IllegalArgumentException("Cannot read workflow XML: " + e.getMessage(), e);
+		}
+	}
+
+	private static List<Element> children(Element parent, String localName) {
+		List<Element> result = new ArrayList<>();
+		NodeList nodes = parent.getChildNodes();
+		for (int i = 0; i < nodes.getLength(); i++) {
+			Node n = nodes.item(i);
+			if (n instanceof Element e && WF_NS.equals(e.getNamespaceURI()) && localName.equals(e.getLocalName())) {
+				result.add(e);
+			}
+		}
+		return result;
+	}
+
+	private static Element optional(Element parent, String localName) {
+		List<Element> list = children(parent, localName);
+		return list.isEmpty() ? null : list.get(0);
+	}
+
+	private static Element single(Element parent, String localName) {
+		Element e = optional(parent, localName);
+		if (e == null) {
+			throw new IllegalArgumentException("Missing element wf:" + localName);
+		}
+		return e;
+	}
+}
