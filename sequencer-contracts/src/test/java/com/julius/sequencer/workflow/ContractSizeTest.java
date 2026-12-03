@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.web3j.tx.Contract;
 
 import com.julius.sequencer.contracts.ContractSequencer;
+import com.julius.sequencer.contracts.SequencerRegistry;
 import com.julius.sequencer.contracts.SequencerXmlRenderer;
 
 /**
@@ -21,7 +22,7 @@ class ContractSizeTest {
 
 	@Test
 	void sequencerContractsAreWithinEip170() throws Exception {
-		for (Class<? extends Contract> type : List.of(ContractSequencer.class, SequencerXmlRenderer.class)) {
+		for (Class<? extends Contract> type : List.of(ContractSequencer.class, SequencerXmlRenderer.class, SequencerRegistry.class)) {
 			Field binary = type.getDeclaredField("BINARY");
 			binary.setAccessible(true);
 			String hex = (String) binary.get(null);

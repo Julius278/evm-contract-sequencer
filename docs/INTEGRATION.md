@@ -44,8 +44,27 @@ contract must expose what the workflow refers to:
    Compound conditions get their own view, e.g. `remainingVolume()`.
 3. **Getters for role addresses** (`issuer()`, `owner()`) and caller-specific views where useful
    (`balanceOf(address)`, `pendingConfirmationsFor(address)`).
-4. **Optional, recommended:** implement `ISequencerReference`, so that clients can ask the product which
-   sequencer evaluates it:
+4. **Optional, recommended:** let clients find the sequencer of a product. Two options, combinable:
+
+   **a) Registry (no change to products or factories):** deploy a `SequencerRegistry` (or your own
+   `ISequencerRegistry`) once. It names the sequencer per target, with a default for all:
+
+   ```solidity
+   interface ISequencerRegistry {
+       function sequencerOf(address target) external view returns (address);
+   }
+   ```
+
+   The reference implementation `SequencerRegistry.sol` offers:
+   - `setDefaultSequencer(sequencer)`: sequencer for all targets,
+   - `setSequencer(target, sequencer)`: per-target assignment; `address(0)` resets it to the default,
+   - `setSequencers(targets[], sequencer)`: one sequencer for many targets in one transaction.
+
+   Clients ask `registry.sequencerOf(product)`. The factory and the products stay unchanged and do not grow in
+   contract size. Deploy it with `npm` (`ethers.deployContract("SequencerRegistry", [sequencer])`) or Java
+   (`deployer.deployRegistry(sequencerAddress)`).
+
+   **b) Product reference:** implement `ISequencerReference`, so that the product itself names its sequencer:
 
    ```solidity
    import "evm-contract-sequencer/contracts/ISequencerReference.sol";
@@ -61,8 +80,8 @@ contract must expose what the workflow refers to:
    If the sequencer is referenced by a factory, it can be replaced for all products at once (`setSequencer`).
    See `sequencer-demo/contracts/SmartBondFactory.sol`.
 
-Products without `sequencer()` (e.g. existing contracts) work as well. The backend then uses the
-configured `sequencer.sequencer-address`.
+Products without `sequencer()` (e.g. existing contracts) work as well. The backend then uses the configured
+registry (`sequencer.registry-address`) or sequencer (`sequencer.sequencer-address`), see section 5.
 
 ## 3. Create the workflow XML with the AI skill
 
@@ -205,8 +224,10 @@ That is all: the auto-configuration registers the endpoints. Configuration (`app
 ```yaml
 sequencer:
   rpc-url: https://your-node.example     # ignored if your application defines a Web3j bean
-  sequencer-address: 0x…                 # only for products without sequencer()
-  factory-address: 0x…                   # alternative fallback: factory.sequencer()
+  # fallbacks for products without sequencer(), in this order:
+  registry-address: 0x…                  # 1. ISequencerRegistry.sequencerOf(product)
+  sequencer-address: 0x…                 # 2. this sequencer
+  factory-address: 0x…                   # 3. factory.sequencer()
   api:
     enabled: true                        # false: no endpoints, SequencerClient bean only
     base-path: /api                      # prefix of the endpoints
@@ -216,10 +237,15 @@ sequencer:
 
 | Method | Path | Result |
 |---|---|---|
-| GET | `{base-path}/contracts/{product}/steps?caller=0x…&onlyEnabled=false` | XML rendered on chain (`application/xml`), passed through unchanged |
-| GET | `{base-path}/contracts/{product}/sequencer` | `{"product": "0x…", "sequencer": "0x…"}` |
+| GET | `{base-path}/contracts/{product}/steps?caller=0x…&onlyEnabled=false[&registry=0x…]` | XML rendered on chain (`application/xml`), passed through unchanged |
+| GET | `{base-path}/contracts/{product}/sequencer[?registry=0x…]` | `{"product": "0x…", "sequencer": "0x…"}` |
+| GET | `{base-path}/registries/{registry}/sequencer-of/{target}` | `{"registry": "0x…", "target": "0x…", "sequencer": "0x…"}` from `ISequencerRegistry.sequencerOf(target)` |
 | POST | `{base-path}/calldata` | `{"to", "transact", "args"}` → `{"data": "0x…"}`; reference arguments `{"evmstate:call": "…"}` are read from `to` |
 
+- **Finding the sequencer:**
+  - With `registry=0x…`, the sequencer is taken from that registry.
+  - Without it, the order is: the product's own `sequencer()`, then `sequencer.registry-address`, then
+    `sequencer.sequencer-address`, then `sequencer.factory-address`.
 - **Errors** are returned as `{"error": "…"}`: 422 with the contract's revert reason, 400 for invalid input.
 - **No signing:** the starter never signs transactions and holds no keys. The user's wallet sends `to` + `data`.
 - **Your own code:** inject `SequencerClient` (`stepsXml(product, caller, onlyEnabled)`, `sequencerOf(product)`)
@@ -253,6 +279,8 @@ const product = new ethers.Contract(address, ["function sequencer() view returns
 const sequencer = new ethers.Contract(await product.sequencer(),
   ["function evaluateXml(address,address,bool) view returns (string)"], provider);
 const xml = await sequencer.evaluateXml(address, userAddress, false);
+
+// or via a registry:  const sequencerAddress = await registry.sequencerOf(address);
 ```
 
 ## Notes

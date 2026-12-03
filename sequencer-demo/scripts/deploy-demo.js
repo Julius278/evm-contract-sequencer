@@ -31,6 +31,7 @@ async function main() {
     chainId: Number((await ethers.provider.getNetwork()).chainId),
     sequencer: await system.sequencer.getAddress(),
     xmlRenderer: await system.xmlRenderer.getAddress(),
+    sequencerRegistry: await system.registry.getAddress(),
     factory: await system.factory.getAddress(),
     settlementToken: await system.token.getAddress(),
     bondImplementation: await system.implementation.getAddress(),

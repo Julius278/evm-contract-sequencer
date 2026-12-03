@@ -7,6 +7,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * Configuration of the evm-contract-sequencer starter.
  *
  * @param rpcUrl           JSON-RPC endpoint of the chain (used if the application defines no Web3j bean)
+ * @param registryAddress  fallback for products without sequencer(): ISequencerRegistry.sequencerOf(product)
  * @param sequencerAddress fallback for products without sequencer(): this ContractSequencer
  * @param factoryAddress   fallback for products without sequencer(): the sequencer() of this factory
  * @param api              REST endpoints of the starter
@@ -14,6 +15,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("sequencer")
 public record SequencerProperties(
 		@DefaultValue("http://127.0.0.1:8545") String rpcUrl,
+		String registryAddress,
 		String sequencerAddress,
 		String factoryAddress,
 		@DefaultValue Api api) {

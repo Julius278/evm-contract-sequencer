@@ -7,6 +7,7 @@ import org.web3j.tx.TransactionManager;
 import org.web3j.tx.gas.ContractGasProvider;
 
 import com.julius.sequencer.contracts.ContractSequencer;
+import com.julius.sequencer.contracts.SequencerRegistry;
 import com.julius.sequencer.contracts.SequencerXmlRenderer;
 
 /**
@@ -31,6 +32,14 @@ public class SequencerDeployer {
 		SequencerXmlRenderer renderer = SequencerXmlRenderer.deploy(web3j, transactionManager, gasProvider).send();
 		sequencer.setXmlRenderer(renderer.getContractAddress()).send();
 		return sequencer;
+	}
+
+	/**
+	 * Deploys a SequencerRegistry (ISequencerRegistry) with the given default sequencer. Clients find the
+	 * sequencer via registry.sequencerOf(product), without any sequencer reference in products or factories.
+	 */
+	public SequencerRegistry deployRegistry(String defaultSequencer) throws Exception {
+		return SequencerRegistry.deploy(web3j, transactionManager, gasProvider, defaultSequencer).send();
 	}
 
 	/** Loads an existing sequencer, e.g. to publish further workflows. */

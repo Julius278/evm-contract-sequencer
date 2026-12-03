@@ -56,6 +56,33 @@ describe("ContractSequencer", function () {
       expect(await factory.sequencer()).to.equal(await sequencer.getAddress());
     });
 
+    it("can be found through an ISequencerRegistry, decoupled from products and factories", async function () {
+      const system = await loadFixture(deploySystem);
+      const { bond } = await createBond(system);
+      const registry = await ethers.getContractAt("ISequencerRegistry", await system.registry.getAddress());
+      const target = await bond.getAddress();
+      expect(await registry.sequencerOf(target)).to.equal(await system.sequencer.getAddress()); // default
+      const sequencer = await ethers.getContractAt("IContractSequencer", await registry.sequencerOf(target));
+      expect((await sequencer.evaluate(target, system.issuer.address)).stateName).to.equal("NotIssued");
+
+      // per-target assignment, batch assignment, reset to the default
+      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      await system.registry.setSequencer(target, await v2.getAddress());
+      expect(await registry.sequencerOf(target)).to.equal(await v2.getAddress());
+      expect(await registry.sequencerOf(system.outsider.address)).to.equal(await system.sequencer.getAddress());
+      await system.registry.setSequencers([target, system.outsider.address], await v2.getAddress());
+      expect(await registry.sequencerOf(system.outsider.address)).to.equal(await v2.getAddress());
+      await system.registry.setSequencer(target, ethers.ZeroAddress);
+      expect(await registry.sequencerOf(target)).to.equal(await system.sequencer.getAddress());
+      await system.registry.setDefaultSequencer(await v2.getAddress());
+      expect(await registry.sequencerOf(target)).to.equal(await v2.getAddress());
+
+      const stranger = system.registry.connect(system.outsider);
+      await expect(stranger.setSequencer(target, system.outsider.address)).to.be.revertedWith("Only owner");
+      await expect(stranger.setDefaultSequencer(system.outsider.address)).to.be.revertedWith("Only owner");
+      await expect(stranger.setSequencers([target], system.outsider.address)).to.be.revertedWith("Only owner");
+    });
+
     it("reverts for contracts without a workflow", async function () {
       const system = await loadFixture(deploySystem);
       await expect(system.sequencer.evaluate(await system.token.getAddress(), ethers.ZeroAddress))
