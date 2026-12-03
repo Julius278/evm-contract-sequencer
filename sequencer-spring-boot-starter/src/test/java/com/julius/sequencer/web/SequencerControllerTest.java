@@ -120,4 +120,20 @@ class SequencerControllerTest {
 		mvc.perform(get("/api/contracts/" + PRODUCT + "/sequencer"))
 				.andExpect(jsonPath("$.sequencer").value(SEQUENCER));
 	}
+
+	@Test
+	void stepsWithAnExplicitSequencerReadNothingFromTheProduct() throws Exception {
+		when(calls.evaluateXml(SEQUENCER, PRODUCT, ZERO, true)).thenReturn(XML);
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/steps?onlyEnabled=true&sequencer=" + SEQUENCER))
+				.andExpect(status().isOk())
+				.andExpect(content().string(XML));
+		org.mockito.Mockito.verify(calls, org.mockito.Mockito.never()).address(PRODUCT, "sequencer");
+	}
+
+	@Test
+	void rejectsSequencerAndRegistryTogether() throws Exception {
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/steps?sequencer=" + SEQUENCER + "&registry=" + REGISTRY))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error").value("Give either sequencer or registry, not both"));
+	}
 }

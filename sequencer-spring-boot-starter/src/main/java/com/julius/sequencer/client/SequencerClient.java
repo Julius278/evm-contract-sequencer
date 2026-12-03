@@ -11,7 +11,8 @@ package com.julius.sequencer.client;
  * <li>the configured sequencer address,</li>
  * <li>{@code sequencer()} of the configured factory.</li>
  * </ol>
- * An explicitly given registry ({@link #sequencerOf(String, String)}) is used instead of this order.
+ * An explicitly given registry ({@link #sequencerOf(String, String)}) or sequencer
+ * ({@link #stepsXmlFromSequencer(String, String, String, boolean)}) is used instead of this order.
  */
 public class SequencerClient {
 
@@ -82,6 +83,14 @@ public class SequencerClient {
 	/** Like {@link #stepsXml(String, String, boolean)}, with the sequencer taken from the given registry. */
 	public String stepsXml(String registry, String product, String caller, boolean onlyEnabled) {
 		return calls.evaluateXml(sequencerOf(registry, product), product, callerOrZero(caller), onlyEnabled);
+	}
+
+	/**
+	 * Like {@link #stepsXml(String, String, boolean)}, with an explicitly given sequencer (e.g. obtained before from
+	 * a registry via the product's factory). Nothing is read from the product to find the sequencer.
+	 */
+	public String stepsXmlFromSequencer(String sequencer, String product, String caller, boolean onlyEnabled) {
+		return calls.evaluateXml(sequencer, product, callerOrZero(caller), onlyEnabled);
 	}
 
 	private static String callerOrZero(String caller) {
