@@ -4,3 +4,4 @@ node_modules/
 *.iml
 .vscode/
 .DS_Store
+hardhat-node.log
