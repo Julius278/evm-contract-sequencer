@@ -36,7 +36,7 @@ public class SequencerController {
 	 * Possible and next steps of the product for the caller: XML rendered on chain by its sequencer.
 	 * onlyEnabled=true leaves out the steps the caller cannot execute now (default: all steps of the state).
 	 * The sequencer is the given one (sequencer=0x…), the one of the given registry (registry=0x…), or found via
-	 * the product and the configured fallbacks.
+	 * the product and the configured fallbacks. Giving both sequencer and registry is rejected (400).
 	 */
 	@GetMapping(value = { "/contracts/{address}/steps", "/contracts/{address}/steps.xml" }, produces = MediaType.APPLICATION_XML_VALUE)
 	public String steps(@PathVariable String address, @RequestParam(required = false) String caller,

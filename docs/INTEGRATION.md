@@ -245,7 +245,8 @@ sequencer:
 - **Finding the sequencer:**
   - With `sequencer=0x…`, that sequencer is asked directly; nothing is read from the product.
   - With `registry=0x…`, the sequencer is taken from `registry.sequencerOf(product)`.
-  - Without it, the order is: the product's own `sequencer()`, then `sequencer.registry-address`, then
+  - Giving both `sequencer` and `registry` is rejected with 400 (possibly contradicting information).
+  - Without both, the order is: the product's own `sequencer()`, then `sequencer.registry-address`, then
     `sequencer.sequencer-address`, then `sequencer.factory-address`.
 - **Registry keyed by factory:** if your registry maps factories (not products) to sequencers, resolve the
   sequencer of the factory first and pass it on. Products and factories need no changes for this:
