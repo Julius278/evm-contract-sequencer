@@ -1,6 +1,7 @@
 // Workflow XML tooling of the npm package "evm-contract-sequencer":
 //   loadWorkflow(file)                 parses and validates a workflow definition (same rules as the Java WorkflowXmlParser)
-//   publishWorkflow(sequencer, wf)     writes it to a ContractSequencer in one transaction (ethers v6 contract with owner signer)
+//   publishWorkflow(sequencer, wf)     writes it to a ContractSequencer with as few transactions as fit into the
+//                                      gas budget, usually one (ethers v6 contract with owner signer)
 // The definitions are deployment data: after publishing, the sequencer contract is the only source of the workflow.
 const fs = require("fs");
 const { XMLParser } = require("fast-xml-parser");
@@ -164,17 +165,84 @@ function toStepInput(s) {
   };
 }
 
+/** Revert reason of a failed call/estimate (ethers v6 or Hardhat provider), null if it is not a revert (e.g. out of gas). */
+function revertReason(e) {
+  if (e.reason) return e.reason;
+  if (e.revert?.args?.length) return String(e.revert.args[0]);
+  const data = typeof e.data === "string" ? e.data : e.info?.error?.data;
+  if (typeof data === "string" && data.startsWith("0x08c379a0")) {
+    return ethers.AbiCoder.defaultAbiCoder().decode(["string"], "0x" + data.slice(10))[0];
+  }
+  if (typeof data === "string" && data.length > 2) return `custom error ${data.slice(0, 10)}`;
+  const message = String(e.shortMessage || e.message || "");
+  return /revert/i.test(message) ? message : null;
+}
+
 /**
- * Writes the workflow to the sequencer: one defineWorkflow transaction with all states, roles, steps,
- * parameters and guards. For definitions too large for one block, set maxStepsPerTransaction: the first
- * transaction then carries the first steps, the rest is appended with addSteps.
- * @returns the transaction receipts
+ * Writes the workflow to the sequencer with as few transactions as possible, without running out of gas:
+ *  - every transaction is estimated first; a revert (e.g. "Only owner") is reported before anything is sent,
+ *  - as long as it fits into the gas budget, everything goes into one defineWorkflow transaction; otherwise
+ *    each transaction takes as many of the remaining steps as fit (defineWorkflow, then addSteps),
+ *  - each transaction is sent with the estimate plus gasMarginPercent as gas limit (which must fit into the budget).
+ * @param options.maxGasPerTransaction gas budget per transaction (default: 90 % of the block gas limit)
+ * @param options.maxStepsPerTransaction upper bound of steps per transaction (default: no bound)
+ * @param options.gasMarginPercent margin on top of the estimate (default 20)
+ * @returns the transaction receipts (first defineWorkflow, then addSteps)
  */
-async function publishWorkflow(sequencer, wf, { maxStepsPerTransaction = Infinity } = {}) {
-  const chunk = Math.max(1, Math.min(maxStepsPerTransaction, wf.steps.length || 1));
-  const receipts = [await (await sequencer.defineWorkflow(toWorkflowInput(wf, wf.steps.slice(0, chunk)))).wait()];
-  for (let i = chunk; i < wf.steps.length; i += chunk) {
-    receipts.push(await (await sequencer.addSteps(wf.id, wf.steps.slice(i, i + chunk).map(toStepInput))).wait());
+async function publishWorkflow(sequencer, wf, { maxStepsPerTransaction = Infinity, maxGasPerTransaction, gasMarginPercent = 20 } = {}) {
+  const provider = sequencer.runner.provider;
+  const maxGas = maxGasPerTransaction != null
+    ? BigInt(maxGasPerTransaction)
+    : ((await provider.getBlock("latest")).gasLimit * 90n) / 100n;
+
+  const attempt = async (index, count, first) => {
+    const steps = wf.steps.slice(index, index + count);
+    const name = first ? "defineWorkflow" : "addSteps";
+    const args = first ? [toWorkflowInput(wf, steps)] : [wf.id, steps.map(toStepInput)];
+    let estimate = null;
+    try {
+      estimate = await sequencer[name].estimateGas(...args);
+    } catch (e) {
+      const reason = revertReason(e);
+      if (reason) throw new Error(`Workflow '${wf.id}': ${name} would revert: ${reason}`);
+      // otherwise the node could not estimate it within its limits: too much gas
+    }
+    const gasLimit = estimate === null ? null : (estimate * BigInt(100 + gasMarginPercent)) / 100n;
+    return { name, args, count, gasLimit, fits: gasLimit !== null && gasLimit <= maxGas };
+  };
+
+  // as many of the remaining steps as fit (binary search over estimates): minimal number of transactions
+  const largestFitting = async (index, first) => {
+    const upper = Math.min(maxStepsPerTransaction, wf.steps.length - index);
+    const all = await attempt(index, upper, first);
+    if (all.fits) return all;
+    let best = null;
+    let low = 1;
+    let high = upper - 1;
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      const candidate = await attempt(index, mid, first);
+      if (candidate.fits) {
+        best = candidate;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    if (!best) {
+      throw new Error(`Workflow '${wf.id}': ${all.name} with ${Math.min(1, upper)} step(s) needs more than the gas budget of ${maxGas}`);
+    }
+    return best;
+  };
+
+  const receipts = [];
+  let index = 0;
+  let first = true;
+  while (first || index < wf.steps.length) {
+    const tx = await largestFitting(index, first);
+    receipts.push(await (await sequencer[tx.name](...tx.args, { gasLimit: tx.gasLimit })).wait());
+    index += tx.count;
+    first = false;
   }
   return receipts;
 }

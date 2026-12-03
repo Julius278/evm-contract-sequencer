@@ -5,7 +5,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.web3j.abi.FunctionEncoder;
+import org.web3j.abi.datatypes.DynamicArray;
+import org.web3j.abi.datatypes.Function;
+import org.web3j.abi.datatypes.Utf8String;
+import org.web3j.protocol.Web3j;
+import org.web3j.protocol.core.DefaultBlockParameterName;
+import org.web3j.protocol.core.methods.request.Transaction;
+import org.web3j.protocol.core.methods.response.EthEstimateGas;
+import org.web3j.protocol.core.methods.response.EthSendTransaction;
 import org.web3j.protocol.core.methods.response.TransactionReceipt;
+import org.web3j.tx.TransactionManager;
+import org.web3j.tx.gas.ContractGasProvider;
+import org.web3j.tx.response.PollingTransactionReceiptProcessor;
 import org.web3j.utils.Numeric;
 
 import com.julius.sequencer.abi.CalldataEncoder;
@@ -17,40 +28,177 @@ import com.julius.sequencer.workflow.WorkflowDefinition.SourceKind;
 import com.julius.sequencer.workflow.WorkflowDefinition.Step;
 
 /**
- * Writes a workflow definition to a ContractSequencer: one defineWorkflow transaction with all states, roles,
- * steps, parameters and guards. Definitions too large for one block can be split: the first transaction
- * carries the first steps, the rest is appended with addSteps. Java counterpart of publishWorkflow in js/workflow.js.
+ * Writes a workflow definition to a ContractSequencer with as few transactions as possible, without running
+ * out of gas:
+ * <ol>
+ * <li>Every transaction is estimated first (eth_estimateGas). A revert, e.g. "Only owner", is reported with
+ * its reason before anything is sent.</li>
+ * <li>As long as the estimate fits into the gas budget, the complete workflow goes into one defineWorkflow
+ * transaction. Otherwise each transaction takes as many of the remaining steps as fit (binary search over
+ * estimates): defineWorkflow with the first steps, then addSteps. This gives the minimal number of transactions.</li>
+ * <li>Each transaction is sent with the estimated gas plus {@value #GAS_MARGIN_PERCENT} % as gas limit; estimate
+ * plus margin must fit into the budget. The gas limit of the {@link ContractGasProvider} is not used, only its
+ * gas price.</li>
+ * </ol>
+ * The gas budget per transaction is {@value #MAX_BLOCK_SHARE_PERCENT} % of the current block gas limit, or
+ * {@link #withMaxGasPerTransaction(BigInteger)}. Java counterpart of publishWorkflow in js/workflow.js.
  */
-public final class WorkflowPublisher {
+public class WorkflowPublisher {
 
-	private WorkflowPublisher() {
+	private static final System.Logger LOG = System.getLogger(WorkflowPublisher.class.getName());
+
+	/** Safety margin on top of eth_estimateGas. */
+	public static final int GAS_MARGIN_PERCENT = 20;
+	/** Share of the block gas limit one publication transaction may use at most (default budget). */
+	public static final int MAX_BLOCK_SHARE_PERCENT = 90;
+
+	private final Web3j web3j;
+	private final TransactionManager transactionManager;
+	private final ContractGasProvider gasProvider;
+	private BigInteger maxGasPerTransaction;
+	private int maxStepsPerTransaction = Integer.MAX_VALUE;
+
+	/**
+	 * @param transactionManager of the sequencer owner
+	 * @param gasProvider        only its gas price is used; gas limits come from eth_estimateGas
+	 */
+	public WorkflowPublisher(Web3j web3j, TransactionManager transactionManager, ContractGasProvider gasProvider) {
+		this.web3j = web3j;
+		this.transactionManager = transactionManager;
+		this.gasProvider = gasProvider;
+	}
+
+	/** Gas budget per transaction instead of {@value #MAX_BLOCK_SHARE_PERCENT} % of the block gas limit. */
+	public WorkflowPublisher withMaxGasPerTransaction(BigInteger maxGas) {
+		this.maxGasPerTransaction = maxGas;
+		return this;
+	}
+
+	/** Upper bound of steps per transaction (independent of gas). */
+	public WorkflowPublisher withMaxStepsPerTransaction(int maxSteps) {
+		this.maxStepsPerTransaction = Math.max(1, maxSteps);
+		return this;
 	}
 
 	/**
-	 * Publishes the workflow in a single transaction.
-	 *
-	 * @param sequencer wrapper loaded with the transaction manager of the sequencer owner
+	 * @param receipts           one per transaction (the first is defineWorkflow, the others addSteps)
+	 * @param stepsPerTransaction number of steps in each transaction
 	 */
-	public static List<TransactionReceipt> publish(ContractSequencer sequencer, WorkflowDefinition wf) throws Exception {
-		return publish(sequencer, wf, Integer.MAX_VALUE);
+	public record Result(String workflowId, List<TransactionReceipt> receipts, List<Integer> stepsPerTransaction) {
 	}
 
-	/**
-	 * @param maxStepsPerTransaction upper bound of steps per transaction (1 + ceil(steps / max - 1) transactions)
-	 */
-	public static List<TransactionReceipt> publish(ContractSequencer sequencer, WorkflowDefinition wf, int maxStepsPerTransaction)
-			throws Exception {
+	public Result publish(String sequencerAddress, WorkflowDefinition wf) throws Exception {
 		List<ContractSequencer.StepInput> steps = new ArrayList<>();
 		for (Step step : wf.steps()) {
 			steps.add(toContract(wf, step));
 		}
-		int chunk = Math.max(1, Math.min(maxStepsPerTransaction, Math.max(1, steps.size())));
+		BigInteger maxGas = maxGas();
 		List<TransactionReceipt> receipts = new ArrayList<>();
-		receipts.add(sequencer.defineWorkflow(toWorkflowInput(wf, steps.subList(0, Math.min(chunk, steps.size())))).send());
-		for (int i = chunk; i < steps.size(); i += chunk) {
-			receipts.add(sequencer.addSteps(wf.id(), new ArrayList<>(steps.subList(i, Math.min(i + chunk, steps.size())))).send());
+		List<Integer> sizes = new ArrayList<>();
+		int index = 0;
+		boolean first = true;
+		while (first || index < steps.size()) {
+			Attempt attempt = largestFitting(sequencerAddress, wf, steps, index, first, maxGas);
+			BigInteger gasLimit = withMargin(attempt.estimate());
+			TransactionReceipt receipt = send(sequencerAddress, attempt.data(), gasLimit);
+			LOG.log(System.Logger.Level.INFO, "Workflow ''{0}'': {1} with {2} of {3} steps, gas used {4} (limit {5})",
+					wf.id(), first ? "defineWorkflow" : "addSteps", attempt.count(), steps.size(), receipt.getGasUsed(), gasLimit);
+			receipts.add(receipt);
+			sizes.add(attempt.count());
+			index += attempt.count();
+			first = false;
 		}
-		return receipts;
+		return new Result(wf.id(), receipts, sizes);
+	}
+
+	private record Attempt(int count, String data, BigInteger estimate) {
+	}
+
+	/**
+	 * The largest number of the remaining steps that fits into the gas budget in one transaction
+	 * (binary search over eth_estimateGas; greedy filling gives the minimal number of transactions).
+	 */
+	private Attempt largestFitting(String sequencer, WorkflowDefinition wf, List<ContractSequencer.StepInput> steps,
+			int index, boolean first, BigInteger maxGas) throws Exception {
+		int upper = Math.min(maxStepsPerTransaction, steps.size() - index);
+		Attempt all = attempt(sequencer, wf, steps, index, upper, first);
+		if (fits(all, maxGas)) {
+			return all;
+		}
+		Attempt best = null;
+		int low = 1;
+		int high = upper - 1;
+		while (low <= high) {
+			int mid = (low + high) / 2;
+			Attempt candidate = attempt(sequencer, wf, steps, index, mid, first);
+			if (fits(candidate, maxGas)) {
+				best = candidate;
+				low = mid + 1;
+			} else {
+				high = mid - 1;
+			}
+		}
+		if (best == null) {
+			String function = first ? "defineWorkflow" : "addSteps";
+			throw new IllegalStateException("Workflow '" + wf.id() + "': " + function + " with " + Math.min(1, upper)
+					+ " step(s) needs more than the gas budget of " + maxGas + " per transaction");
+		}
+		return best;
+	}
+
+	/** Fits if the estimate including the safety margin stays within the budget. */
+	private static boolean fits(Attempt attempt, BigInteger maxGas) {
+		return attempt.estimate() != null && withMargin(attempt.estimate()).compareTo(maxGas) <= 0;
+	}
+
+	private static BigInteger withMargin(BigInteger estimate) {
+		return estimate.multiply(BigInteger.valueOf(100 + GAS_MARGIN_PERCENT)).divide(BigInteger.valueOf(100));
+	}
+
+	private Attempt attempt(String sequencer, WorkflowDefinition wf, List<ContractSequencer.StepInput> steps, int index,
+			int count, boolean first) throws Exception {
+		List<ContractSequencer.StepInput> part = new ArrayList<>(steps.subList(index, index + count));
+		Function function = first
+				? new Function("defineWorkflow", List.of(toWorkflowInput(wf, part)), List.of())
+				: new Function("addSteps", List.of(new Utf8String(wf.id()), new DynamicArray<>(ContractSequencer.StepInput.class, part)), List.of());
+		String data = FunctionEncoder.encode(function);
+		return new Attempt(count, data, estimate(sequencer, data, function.getName(), wf.id()));
+	}
+
+	private BigInteger maxGas() throws Exception {
+		if (maxGasPerTransaction != null) {
+			return maxGasPerTransaction;
+		}
+		BigInteger blockGasLimit = web3j.ethGetBlockByNumber(DefaultBlockParameterName.LATEST, false).send().getBlock().getGasLimit();
+		return blockGasLimit.multiply(BigInteger.valueOf(MAX_BLOCK_SHARE_PERCENT)).divide(BigInteger.valueOf(100));
+	}
+
+	/** @return the estimate, or null if the node cannot estimate it within its limits (too much gas) */
+	private BigInteger estimate(String to, String data, String function, String workflowId) throws Exception {
+		EthEstimateGas response = web3j.ethEstimateGas(
+				Transaction.createEthCallTransaction(transactionManager.getFromAddress(), to, data)).send();
+		if (!response.hasError()) {
+			return response.getAmountUsed();
+		}
+		String message = String.valueOf(response.getError().getMessage());
+		if (message.toLowerCase().contains("revert")) {
+			throw new IllegalStateException("Workflow '" + workflowId + "': " + function + " would revert: " + message);
+		}
+		return null; // e.g. "gas required exceeds allowance", "Transaction ran out of gas"
+	}
+
+	private TransactionReceipt send(String to, String data, BigInteger gasLimit) throws Exception {
+		EthSendTransaction sent = transactionManager.sendTransaction(gasProvider.getGasPrice(), gasLimit, to, data, BigInteger.ZERO);
+		if (sent.hasError()) {
+			throw new IllegalStateException("Transaction rejected: " + sent.getError().getMessage());
+		}
+		TransactionReceipt receipt = new PollingTransactionReceiptProcessor(web3j, 1000, 600)
+				.waitForTransactionReceipt(sent.getTransactionHash());
+		if (!receipt.isStatusOK()) {
+			throw new IllegalStateException("Transaction " + receipt.getTransactionHash() + " failed, gas used "
+					+ receipt.getGasUsed() + " of " + gasLimit);
+		}
+		return receipt;
 	}
 
 	/** The workflow as IContractSequencer.WorkflowInput with the given steps. */

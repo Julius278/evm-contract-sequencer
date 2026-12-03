@@ -155,15 +155,39 @@ A complete script: `sequencer-demo/scripts/lib/system.js`.
 ```java
 var deployer = new SequencerDeployer(web3j, new RawTransactionManager(web3j, ownerCredentials, chainId), gasProvider);
 ContractSequencer sequencer = deployer.deploy();                       // sequencer + XML renderer
-deployer.publish(sequencer, Path.of("workflows/my-product-workflow.xml"));
+deployer.publish(sequencer, Path.of("workflows/my-product-workflow.xml"));   // gas-aware, usually one transaction
 deployer.bindContract(sequencer, myProductAddress, "my-product");      // or bindCodehash(...)
 ```
 
-Publishing is **one transaction per workflow** (`defineWorkflow` with all states, roles, steps, parameters and
-guards; about 8.3 M gas for the SmartBond workflow with 4 roles and 11 steps). For very large workflows that
-do not fit into a block, split the steps: `publishWorkflow(sequencer, wf, { maxStepsPerTransaction: 5 })` in
-JavaScript or `deployer.publish(sequencer, path, 5)` in Java (`defineWorkflow` with the first steps, then
-`addSteps`). Publishing a new version of a workflow with the same `id` replaces it. The bindings stay.
+**Publishing uses as few transactions as possible and cannot run out of gas.** Both publishers (Java
+`WorkflowPublisher` / `SequencerDeployer.publish`, JavaScript `publishWorkflow`) work the same way:
+
+1. Every transaction is **estimated first** (`eth_estimateGas`). A revert, e.g. `Only owner`, is reported with
+   its reason before anything is sent.
+2. If estimate + 20 % margin fits into the **gas budget**, the complete workflow goes into **one**
+   `defineWorkflow` transaction. The budget is 90 % of the current block gas limit, or set explicitly.
+   The SmartBond workflow (4 roles, 11 steps) needs about 8.3 M gas.
+3. Otherwise each transaction takes as many of the remaining steps as fit (binary search over estimates):
+   `defineWorkflow` with the first steps, then `addSteps`. This gives the minimal number of transactions.
+   Example: a workflow with 44 steps goes into 2 transactions at a block gas limit of 30 M.
+4. Each transaction is sent with **estimate + 20 %** as its gas limit. A fixed gas limit of your
+   `ContractGasProvider` is not used for publishing, only its gas price.
+
+Options:
+
+```java
+deployer.publisher()
+        .withMaxGasPerTransaction(BigInteger.valueOf(5_000_000))   // own budget instead of 90 % of the block gas limit
+        .withMaxStepsPerTransaction(10)                            // optional upper bound of steps
+        .publish(sequencer.getContractAddress(), WorkflowXmlParser.parse(Path.of("workflows/my-product-workflow.xml")));
+```
+
+```js
+await publishWorkflow(sequencer, wf, { maxGasPerTransaction: 5_000_000, maxStepsPerTransaction: 10 });
+```
+
+If even a single step does not fit into the budget, publishing stops with a clear error before anything is
+sent. Publishing a new version of a workflow with the same `id` replaces it. The bindings stay.
 
 ## 5. Spring Boot: the endpoints by dependency
 

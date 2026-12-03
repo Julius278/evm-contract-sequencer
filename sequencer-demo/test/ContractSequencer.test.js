@@ -105,6 +105,48 @@ describe("ContractSequencer", function () {
       await expect(v2.addSteps("unknown", [])).to.be.revertedWith("Unknown workflow");
     });
 
+    it("splits automatically when a workflow does not fit into one block (no options needed)", async function () {
+      const system = await loadFixture(deploySystem);
+      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      // 44 steps: the smart-bond steps four times with unique ids, about 4 x 8 M gas in one transaction
+      const big = { ...system.workflow, id: "big", steps: [0, 1, 2, 3].flatMap((n) => system.workflow.steps.map((s) => ({ ...s, id: `${s.id}-${n}` }))) };
+      const blockGasLimit = (await ethers.provider.getBlock("latest")).gasLimit;
+      const receipts = await publishWorkflow(v2, big);
+      expect(receipts.length).to.be.greaterThan(1);
+      for (const r of receipts) expect(r.gasUsed).to.be.at.most((blockGasLimit * 90n) / 100n);
+      expect((await v2.workflowCount())).to.equal(1n);
+      await v2.bindContract(system.outsider.address, "big");
+      const d = await v2.describe(system.outsider.address);
+      expect(d.stepIds).to.deep.equal(big.steps.map((s) => s.id));
+      console.log(`      44 steps published in ${receipts.length} transactions (block gas limit ${blockGasLimit})`);
+    });
+
+    it("respects a gas budget per transaction and fails clearly if one step does not fit", async function () {
+      const system = await loadFixture(deploySystem);
+      const { bond } = await createBond(system);
+      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      await v2.setXmlRenderer(await system.xmlRenderer.getAddress());
+      const receipts = await publishWorkflow(v2, system.workflow, { maxGasPerTransaction: 3_000_000 });
+      expect(receipts.length).to.be.greaterThan(2);
+      for (const r of receipts) expect(r.gasUsed).to.be.at.most(3_000_000n);
+      await v2.bindCodehash(await system.factory.productCodehash(), "smart-bond");
+      const strip = (xml) => xml.replace(/sequencer="0x[0-9a-f]{40}"/, "");
+      expect(strip(await v2["evaluateXml(address,address)"](await bond.getAddress(), system.issuer.address)))
+        .to.equal(strip(await system.sequencer["evaluateXml(address,address)"](await bond.getAddress(), system.issuer.address)));
+
+      const v3 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      await expect(publishWorkflow(v3, system.workflow, { maxGasPerTransaction: 300_000 }))
+        .to.be.rejectedWith(/needs more than the gas budget of 300000/);
+    });
+
+    it("reports a revert before sending anything (e.g. not the owner)", async function () {
+      const system = await loadFixture(deploySystem);
+      const before = await ethers.provider.getTransactionCount(system.outsider.address);
+      await expect(publishWorkflow(system.sequencer.connect(system.outsider), system.workflow))
+        .to.be.rejectedWith(/defineWorkflow would revert: Only owner/);
+      expect(await ethers.provider.getTransactionCount(system.outsider.address)).to.equal(before);
+    });
+
     it("describes the bound workflow (states for a lifecycle view) without product knowledge", async function () {
       const system = await loadFixture(deploySystem);
       const { bond } = await createBond(system);
