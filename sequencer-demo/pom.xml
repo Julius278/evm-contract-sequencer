@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>com.julius.sequencer</groupId>
+		<artifactId>evm-contract-sequencer-parent</artifactId>
+		<version>0.1.0-SNAPSHOT</version>
+	</parent>
+
+	<artifactId>evm-contract-sequencer-demo</artifactId>
+	<name>evm-contract-sequencer-demo</name>
+	<description>Example application: SmartBond (ERC-6123) product, demo endpoints with development keys,
+		frontend, Hardhat tests and deployment scripts</description>
+
+	<properties>
+		<!-- example module, not meant to be published -->
+		<maven.deploy.skip>true</maven.deploy.skip>
+		<maven.install.skip>true</maven.install.skip>
+	</properties>
+
+	<dependencies>
+		<dependency>
+			<groupId>com.julius.sequencer</groupId>
+			<artifactId>evm-contract-sequencer-spring-boot-starter</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>2.8.17</version>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<!-- initialize: npm install (OpenZeppelin, Hardhat, the sequencer npm package from ../sequencer-contracts) -->
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>exec-maven-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>npm-install</id>
+						<phase>initialize</phase>
+						<goals>
+							<goal>exec</goal>
+						</goals>
+						<configuration>
+							<executable>npm</executable>
+							<workingDirectory>${basedir}</workingDirectory>
+							<arguments>
+								<argument>install</argument>
+								<argument>--no-audit</argument>
+								<argument>--no-fund</argument>
+							</arguments>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
+			<!-- generate-sources: product contracts and the OpenZeppelin / sequencer files they import to target/contracts -->
+			<plugin>
+				<artifactId>maven-resources-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>copy-contracts-to-target-contracts</id>
+						<phase>generate-sources</phase>
+						<goals>
+							<goal>copy-resources</goal>
+						</goals>
+						<configuration>
+							<encoding>UTF-8</encoding>
+							<outputDirectory>${project.build.directory}/contracts</outputDirectory>
+							<resources>
+								<resource>
+									<directory>${basedir}/node_modules/</directory>
+									<includes>
+										<include>@openzeppelin/contracts/token/ERC20/ERC20.sol</include>
+										<include>@openzeppelin/contracts/token/ERC20/IERC20.sol</include>
+										<include>@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol</include>
+										<include>@openzeppelin/contracts/utils/Context.sol</include>
+										<include>@openzeppelin/contracts/utils/Errors.sol</include>
+										<include>@openzeppelin/contracts/interfaces/draft-IERC6093.sol</include>
+										<include>@openzeppelin/contracts/proxy/Clones.sol</include>
+										<!-- interface of the sequencer npm package used by the product -->
+										<include>evm-contract-sequencer/contracts/ISequencerReference.sol</include>
+									</includes>
+								</resource>
+								<resource>
+									<directory>${basedir}/contracts/</directory>
+									<includes>
+										<include>*.sol</include>
+									</includes>
+									<!-- only for Hardhat (compiles the sequencer from the npm package);
+									     the Java wrappers of the sequencer come from evm-contract-sequencer-contracts -->
+									<excludes>
+										<exclude>SequencerImports.sol</exclude>
+									</excludes>
+								</resource>
+							</resources>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-antrun-plugin</artifactId>
+			</plugin>
+			<plugin>
+				<groupId>org.web3j</groupId>
+				<artifactId>web3j-maven-plugin</artifactId>
+				<configuration>
+					<packageName>com.julius.sequencer.demo.contracts</packageName>
+					<sourceDestination>${project.build.directory}/generated-sources/contracts</sourceDestination>
+					<soliditySourceFiles>
+						<directory>${project.build.directory}/contracts</directory>
+						<includes>
+							<include>*.sol</include>
+						</includes>
+					</soliditySourceFiles>
+					<pathPrefixes>
+						<pathPrefix>@openzeppelin=./@openzeppelin</pathPrefix>
+						<pathPrefix>evm-contract-sequencer=./evm-contract-sequencer</pathPrefix>
+					</pathPrefixes>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>build-helper-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+		</plugins>
+	</build>
+</project>

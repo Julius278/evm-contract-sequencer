@@ -1,0 +1,22 @@
+{
+  "name": "evm-contract-sequencer",
+  "version": "0.1.0",
+  "description": "Generic on-chain sequencer for state-machine smart contracts: Solidity contracts and workflow XML tooling",
+  "license": "Apache-2.0",
+  "main": "js/workflow.js",
+  "bin": {
+    "sequencer-validate-workflow": "bin/validate-workflow.js"
+  },
+  "files": [
+    "contracts/*.sol",
+    "js/",
+    "bin/",
+    "README.md"
+  ],
+  "dependencies": {
+    "fast-xml-parser": "4.5.1"
+  },
+  "peerDependencies": {
+    "ethers": "^6.13.0"
+  }
+}

@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: Apache-2.0
+pragma solidity ^0.8.20;
+
+/*
+ * Origin / provenance:
+ *   Own implementation for this repository (no copied code), extracted from ContractSequencer.sol.
+ */
+
+/**
+ * @title IContractSequencer - interface of the generic next-step resolver for state-machine contracts
+ * @notice Reference this interface to query a sequencer (e.g. from a product, a factory or off-chain tooling).
+ * Read side: evaluate / evaluateXml / nextStep / describe. Definition side (owner only): defineWorkflow,
+ * addRole, addStep, addParam, addGuard and the bindings of contracts to workflows.
+ */
+interface IContractSequencer {
+
+    enum ArgKind { None, Caller, Constant }
+
+    enum Op { Eq, Neq, Gt, Gte, Lt, Lte }
+
+    enum OperandKind { Constant, Caller, Now }
+
+    enum SourceKind { None, Constant, Read }
+
+    enum Status { ActionAvailable, WaitingForOtherParty, WaitingForCondition, Final }
+
+    struct Condition {
+        bytes4 selector;          // selector of the view function on the target
+        ArgKind argKind;
+        uint256 arg;              // used when argKind == Constant
+        Op op;
+        OperandKind operandKind;
+        uint256 operand;          // used when operandKind == Constant
+        string call;              // evmstate:call notation, informational
+        string description;
+    }
+
+    struct Param {
+        string paramType;         // ABI type, e.g. "address", "int256", "string"
+        string name;
+        string description;
+        SourceKind sourceKind;
+        bytes4 selector;          // SourceKind.Read: view on the target returning the value
+        ArgKind argKind;
+        uint256 arg;
+        string call;              // evmstate:call notation of the read
+        bytes constantValue;      // SourceKind.Constant: ABI-encoded value
+        bool byReference;         // SourceKind.Read: only the reference (call) is returned, never the value
+    }
+
+    struct GuardResult {
+        string call;
+        string description;
+        bool readable;            // false if the staticcall failed
+        uint256 actual;
+        uint8 op;
+        uint8 operandKind;
+        uint256 expected;
+        bool satisfied;
+    }
+
+    struct ParamResult {
+        string paramType;
+        string name;
+        string description;
+        string source;            // evmstate:call of the read, "constant" or ""
+        bool byReference;         // value is not included; the client resolves source on the target when sending
+        bool hasValue;
+        bytes value;              // ABI-encoded suggested value (decode with paramType)
+    }
+
+    struct StepResult {
+        uint256 stepIndex;        // index within the workflow definition
+        string id;
+        string label;
+        string transact;
+        ParamResult[] params;
+        uint8 toState;
+        string toStateName;
+        string[] allowedRoles;
+        bool optional;
+        bool roleChecked;         // false if no caller was given
+        bool roleSatisfied;
+        bool guardsSatisfied;
+        bool enabled;
+        GuardResult[] guards;
+    }
+
+    struct SequencerResult {
+        string workflowId;
+        string workflowName;
+        address target;
+        address caller;
+        uint256 timestamp;
+        string stateCall;
+        uint8 state;
+        string stateName;
+        bool finalState;
+        uint8 status;             // Status enum
+        bool hasNextStep;
+        uint256 nextStep;         // index into steps: first enabled, non-optional step
+        StepResult[] steps;
+    }
+
+    event WorkflowDefined(string id);
+    event CodehashBound(bytes32 indexed codehash, string workflowId);
+    event ContractBound(address indexed target, string workflowId);
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+    event XmlRendererUpdated(address indexed previousRenderer, address indexed newRenderer);
+
+    /*
+     * Evaluation
+     */
+
+    /// @notice All steps offered in the target's current state, evaluated for the caller
+    /// (address(0) = no role check), the status and the index of the next (first enabled, non-optional) step.
+    function evaluate(address target, address caller) external view returns (SequencerResult memory);
+
+    /// @notice Evaluation with an explicitly chosen workflow (ignores the binding of the target).
+    function evaluateWith(string calldata workflowId, address target, address caller) external view returns (SequencerResult memory);
+
+    /// @notice The result of evaluate() as XML document (evmstate:call style), all steps of the current state.
+    function evaluateXml(address target, address caller) external view returns (string memory);
+
+    /// @param onlyEnabled true: only steps the caller can execute now; lifecycle, state, status and next step unchanged
+    function evaluateXml(address target, address caller, bool onlyEnabled) external view returns (string memory);
+
+    function nextStep(address target, address caller) external view returns (bool found, StepResult memory step);
+
+    /// @notice Static description of the workflow bound to the target (e.g. for a lifecycle timeline).
+    function describe(address target) external view returns (
+        string memory id, string memory name, string memory stateCall, string[] memory stateNames,
+        uint256 finalStateMask, string[] memory roleNames, string[] memory stepIds
+    );
+
+    /*
+     * Lookup
+     */
+
+    function hasWorkflow(address target) external view returns (bool);
+
+    function workflowOf(address target) external view returns (string memory);
+
+    function workflowCount() external view returns (uint256);
+
+    function workflowIdAt(uint256 index) external view returns (string memory);
+
+    function owner() external view returns (address);
+
+    function xmlRenderer() external view returns (address);
+
+    /*
+     * Definition (owner only)
+     */
+
+    function transferOwnership(address newOwner) external;
+
+    function setXmlRenderer(address renderer) external;
+
+    /// @notice Creates a workflow or replaces an existing one with the same id.
+    function defineWorkflow(string memory id, string memory name, bytes4 stateSelector, string memory stateCall,
+        string[] memory stateNames, uint256 finalStateMask) external;
+
+    function addRole(string calldata workflowId, string calldata name, Condition calldata condition) external;
+
+    function addStep(string memory workflowId, string memory id, string memory label, string memory transact,
+        uint256 fromStateMask, uint8 toState, uint256 roleMask, bool optional) external returns (uint256);
+
+    function addParam(string calldata workflowId, uint256 stepIndex, Param calldata param) external;
+
+    function addGuard(string calldata workflowId, uint256 stepIndex, Condition calldata condition) external;
+
+    /// @notice All contracts with this runtime code follow the workflow (e.g. every clone of a factory).
+    function bindCodehash(bytes32 codehash, string calldata workflowId) external;
+
+    /// @notice Explicit binding for a single contract, takes precedence over the codehash binding.
+    function bindContract(address target, string calldata workflowId) external;
+}
