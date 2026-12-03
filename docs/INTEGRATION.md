@@ -71,7 +71,7 @@ The workflow XML maps your contract to states, roles, steps, guards and paramete
 not bound to a specific AI tool. Any AI assistant or coding agent that can read files can follow it;
 one that can also run commands validates its result itself.
 
-**What the skill consists of** (directory `.claude/skills/sequencer-workflow-xml/`):
+**What the skill consists of** (directory `skills/sequencer-workflow-xml/`):
 
 | File | Content |
 |---|---|
@@ -79,8 +79,7 @@ one that can also run commands validates its result itself.
 | `references/workflow-format.md` | complete XML format and validation rules |
 | `references/example-smart-bond-workflow.xml` | complete example with comments |
 
-The directory name follows the Claude Code convention; the files themselves are tool-independent. Copy
-the directory into your project, to any location you like.
+Copy the directory into your project, to any location you like (e.g. `skills/` or `docs/ai/`).
 
 **Use it with any assistant:**
 1. Give the assistant the three files as instructions or context, together with your contract.
@@ -92,9 +91,15 @@ the directory into your project, to any location you like.
    feature of your tool).
 3. If the assistant cannot run commands, run the validator yourself (below) and give it the output.
 
-**Example: Claude Code.** Claude Code loads skills from `.claude/skills/` of the project or from
-`~/.claude/skills/` (all projects) automatically. Keep the directory there and call it as
-`/sequencer-workflow-xml contracts/MyProduct.sol`, or just ask for the workflow XML of the contract.
+**Example: Claude Code.** Claude Code loads skills automatically from `.claude/skills/` of the project or
+from `~/.claude/skills/` (all projects); the front matter of `SKILL.md` (name, description) is in its skill
+format. Copy or link the directory there:
+
+```bash
+mkdir -p .claude/skills && ln -s ../../skills/sequencer-workflow-xml .claude/skills/sequencer-workflow-xml
+```
+
+Then call it as `/sequencer-workflow-xml contracts/MyProduct.sol`, or just ask for the workflow XML of the contract.
 
 **Without an assistant**, `SKILL.md` serves as a step-by-step guide for writing the XML by hand.
 
@@ -113,7 +118,7 @@ npx sequencer-validate-workflow workflows/my-product-workflow.xml --abi artifact
 ```
 
 In Java projects `WorkflowXmlParser.parse(Path)` from `evm-contract-sequencer-contracts` applies the same
-rules. The format is described in `.claude/skills/sequencer-workflow-xml/references/workflow-format.md`.
+rules. The format is described in `skills/sequencer-workflow-xml/references/workflow-format.md`.
 
 ## 4. Deploy the sequencer and publish the workflow
 

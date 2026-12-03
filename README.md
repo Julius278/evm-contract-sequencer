@@ -23,7 +23,7 @@ dependency, deployment, and the AI skill that helps any AI assistant write the w
 | [`sequencer-contracts`](sequencer-contracts) | Maven `evm-contract-sequencer-contracts`, npm `evm-contract-sequencer` | yes | `IContractSequencer`, `ContractSequencer`, `SequencerXmlRenderer`, `ISequencerXmlRenderer`, `ISequencerReference` (Solidity); web3j wrappers; Java `SequencerDeployer` / `WorkflowXmlParser` / `WorkflowPublisher`; JS `loadWorkflow` / `publishWorkflow`; CLI `sequencer-validate-workflow` |
 | [`sequencer-spring-boot-starter`](sequencer-spring-boot-starter) | Maven `evm-contract-sequencer-spring-boot-starter` | yes | auto-configuration: REST endpoints `/api/contracts/{product}/steps`, `/sequencer`, `/api/calldata`; `SequencerClient` |
 | [`sequencer-demo`](sequencer-demo) | not published | example | SmartBond (ERC-6123 / `ISDC`) product, factory, settlement token; workflow XMLs; demo wallet endpoints; frontend; Hardhat tests and deployment scripts |
-| [`.claude/skills/sequencer-workflow-xml`](.claude/skills/sequencer-workflow-xml) | AI skill (plain Markdown, usable with any AI assistant; Claude Code loads it directly) | yes | instructions to generate and validate the workflow XML for a Solidity state-machine contract |
+| [`skills/sequencer-workflow-xml`](skills/sequencer-workflow-xml) | AI skill (plain Markdown, usable with any AI assistant, e.g. as Claude Code skill) | yes | instructions to generate and validate the workflow XML for a Solidity state-machine contract |
 
 ## Architecture
 
@@ -82,7 +82,7 @@ A workflow XML maps a contract to states, roles, steps, guards and parameter sou
 </wf:workflow>
 ```
 
-Full format: [`.claude/skills/sequencer-workflow-xml/references/workflow-format.md`](.claude/skills/sequencer-workflow-xml/references/workflow-format.md).
+Full format: [`skills/sequencer-workflow-xml/references/workflow-format.md`](skills/sequencer-workflow-xml/references/workflow-format.md).
 Examples: [`sequencer-demo/workflows`](sequencer-demo/workflows).
 
 ## Sequencer interface (Solidity, excerpt of `IContractSequencer`)
