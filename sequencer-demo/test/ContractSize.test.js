@@ -9,7 +9,7 @@ const { deploySystem, createBond } = require("./helpers/fixture");
 
 const EIP170_MAX_RUNTIME = 24576;
 const EIP3860_MAX_INITCODE = 2 * EIP170_MAX_RUNTIME;
-const CONTRACTS = ["ContractSequencer", "SequencerXmlRenderer", "SmartBond", "SmartBondFactory", "SettlementToken"];
+const CONTRACTS = ["ContractSequencer", "SequencerXmlRenderer", "SequencerRegistry", "SmartBond", "SmartBondFactory", "SettlementToken"];
 
 const codeSize = (hex) => (hex.length - 2) / 2;
 
@@ -26,7 +26,7 @@ describe("Contract sizes (EIP-170 / EIP-3860)", function () {
     const system = await loadFixture(deploySystem);
     const { bond } = await createBond(system);
     const deployed = {
-      ContractSequencer: system.sequencer, SequencerXmlRenderer: system.xmlRenderer, SettlementToken: system.token,
+      ContractSequencer: system.sequencer, SequencerXmlRenderer: system.xmlRenderer, SequencerRegistry: system.registry, SettlementToken: system.token,
       SmartBondImplementation: system.implementation, SmartBondFactory: system.factory, SmartBondClone: bond
     };
     for (const [name, contract] of Object.entries(deployed)) {

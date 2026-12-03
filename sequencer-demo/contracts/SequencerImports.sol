@@ -10,3 +10,4 @@ pragma solidity ^0.8.20;
 
 import "evm-contract-sequencer/contracts/ContractSequencer.sol";
 import "evm-contract-sequencer/contracts/SequencerXmlRenderer.sol";
+import "evm-contract-sequencer/contracts/SequencerRegistry.sol";

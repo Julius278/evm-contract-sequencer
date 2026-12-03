@@ -38,14 +38,26 @@ public class SequencerController {
 	 */
 	@GetMapping(value = { "/contracts/{address}/steps", "/contracts/{address}/steps.xml" }, produces = MediaType.APPLICATION_XML_VALUE)
 	public String steps(@PathVariable String address, @RequestParam(required = false) String caller,
-			@RequestParam(defaultValue = "false") boolean onlyEnabled) {
-		return client.stepsXml(address, caller, onlyEnabled);
+			@RequestParam(defaultValue = "false") boolean onlyEnabled, @RequestParam(required = false) String registry) {
+		return registry == null || registry.isBlank()
+				? client.stepsXml(address, caller, onlyEnabled)
+				: client.stepsXml(registry, address, caller, onlyEnabled);
 	}
 
-	/** The sequencer that evaluates the product (product.sequencer(), else the configured one). */
+	/**
+	 * The sequencer that evaluates the product: from the given registry, else product.sequencer(), else the
+	 * configured fallbacks.
+	 */
 	@GetMapping("/contracts/{address}/sequencer")
-	public Map<String, String> sequencer(@PathVariable String address) {
-		return Map.of("product", address, "sequencer", client.sequencerOf(address));
+	public Map<String, String> sequencer(@PathVariable String address, @RequestParam(required = false) String registry) {
+		return Map.of("product", address, "sequencer",
+				registry == null || registry.isBlank() ? client.sequencerOf(address) : client.sequencerOf(registry, address));
+	}
+
+	/** The sequencer an ISequencerRegistry names for the target contract (registry.sequencerOf(target)). */
+	@GetMapping("/registries/{registry}/sequencer-of/{target}")
+	public Map<String, String> sequencerOf(@PathVariable String registry, @PathVariable String target) {
+		return Map.of("registry", registry, "target", target, "sequencer", client.sequencerOf(registry, target));
 	}
 
 	/** @param args values, or references {"evmstate:call": "..."} that are read from {@code to} */

@@ -9,7 +9,7 @@ const { loadWorkflow, publishWorkflow } = require("evm-contract-sequencer");
 const DAY = 24 * 60 * 60;
 const WORKFLOW_DIR = path.join(__dirname, "..", "..", "workflows");
 
-/** Settlement token, sequencer with XML renderer and all workflows, bond implementation, factory, codehash binding. */
+/** Settlement token, sequencer with XML renderer and all workflows, sequencer registry, bond implementation, factory, codehash binding. */
 async function deploySystem(operator, { mintTo = [], mintAmount = 1_000_000n } = {}) {
   const token = await ethers.deployContract("SettlementToken", ["Settlement EUR", "sEUR"], operator);
   const sequencer = await ethers.deployContract("ContractSequencer", [], operator);
@@ -21,6 +21,8 @@ async function deploySystem(operator, { mintTo = [], mintAmount = 1_000_000n } =
     await publishWorkflow(sequencer, wf);
     workflows[wf.id] = wf;
   }
+  // optional decoupled lookup: registry.sequencerOf(target), independent of products and factories
+  const registry = await ethers.deployContract("SequencerRegistry", [await sequencer.getAddress()], operator);
   const implementation = await ethers.deployContract("SmartBond", [], operator);
   const factory = await ethers.deployContract("SmartBondFactory",
     [await sequencer.getAddress(), await token.getAddress(), await implementation.getAddress()], operator);
@@ -28,7 +30,7 @@ async function deploySystem(operator, { mintTo = [], mintAmount = 1_000_000n } =
   for (const account of mintTo) {
     await (await token.mint(account.address, mintAmount)).wait();
   }
-  return { token, sequencer, xmlRenderer, implementation, factory, workflows };
+  return { token, sequencer, xmlRenderer, registry, implementation, factory, workflows };
 }
 
 /** Bond with 2 yearly coupons of 5 %, volume 1000, grace period 7 days (overridable). */

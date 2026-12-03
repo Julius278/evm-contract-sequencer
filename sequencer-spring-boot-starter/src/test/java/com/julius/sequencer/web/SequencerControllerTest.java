@@ -23,12 +23,17 @@ import com.julius.sequencer.client.ChainCalls;
 import com.julius.sequencer.client.ChainException;
 
 /** The endpoints are registered by the auto-configuration alone (no application code besides the starter). */
-@SpringBootTest(classes = TestApplication.class, properties = "sequencer.sequencer-address=0x00000000000000000000000000000000000000aa")
+@SpringBootTest(classes = TestApplication.class, properties = {
+		"sequencer.registry-address=0x00000000000000000000000000000000000000f1",
+		"sequencer.sequencer-address=0x00000000000000000000000000000000000000aa" })
 @AutoConfigureMockMvc
 class SequencerControllerTest {
 
 	static final String PRODUCT = "0x00000000000000000000000000000000000000b1";
 	static final String SEQUENCER = "0x00000000000000000000000000000000000000c1";
+	static final String CONFIGURED_REGISTRY = "0x00000000000000000000000000000000000000f1";
+	static final String REGISTRY = "0x00000000000000000000000000000000000000f2";
+	static final String ZERO = "0x0000000000000000000000000000000000000000";
 	static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<seq:sequencerResult/>\n";
 
 	@Autowired
@@ -73,5 +78,46 @@ class SequencerControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.startsWith("0x")))
 				.andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.containsString("7465726d73"))); // "terms"
+	}
+
+	@Test
+	void namesTheSequencerOfARegistry() throws Exception {
+		when(calls.address(REGISTRY, "sequencerOf", PRODUCT)).thenReturn(SEQUENCER);
+		mvc.perform(get("/api/registries/" + REGISTRY + "/sequencer-of/" + PRODUCT))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.registry").value(REGISTRY))
+				.andExpect(jsonPath("$.target").value(PRODUCT))
+				.andExpect(jsonPath("$.sequencer").value(SEQUENCER));
+	}
+
+	@Test
+	void reportsRegistriesWithoutSequencerForTheTarget() throws Exception {
+		when(calls.address(REGISTRY, "sequencerOf", PRODUCT)).thenReturn(ZERO);
+		mvc.perform(get("/api/registries/" + REGISTRY + "/sequencer-of/" + PRODUCT))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.error").value("Registry " + REGISTRY + " has no sequencer for " + PRODUCT));
+		when(calls.address(PRODUCT, "sequencerOf", PRODUCT)).thenReturn(null);
+		mvc.perform(get("/api/registries/" + PRODUCT + "/sequencer-of/" + PRODUCT))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.error").value(PRODUCT + " is no ISequencerRegistry (sequencerOf(address) failed)"));
+	}
+
+	@Test
+	void stepsWithAnExplicitRegistryUseItsSequencer() throws Exception {
+		when(calls.address(REGISTRY, "sequencerOf", PRODUCT)).thenReturn(SEQUENCER);
+		when(calls.evaluateXml(SEQUENCER, PRODUCT, ZERO, false)).thenReturn(XML);
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/steps?registry=" + REGISTRY))
+				.andExpect(status().isOk())
+				.andExpect(content().string(XML));
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/sequencer?registry=" + REGISTRY))
+				.andExpect(jsonPath("$.sequencer").value(SEQUENCER));
+	}
+
+	@Test
+	void theConfiguredRegistryIsTheFirstFallbackForProductsWithoutSequencerView() throws Exception {
+		when(calls.address(PRODUCT, "sequencer")).thenReturn(null);
+		when(calls.address(CONFIGURED_REGISTRY, "sequencerOf", PRODUCT)).thenReturn(SEQUENCER);
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/sequencer"))
+				.andExpect(jsonPath("$.sequencer").value(SEQUENCER));
 	}
 }

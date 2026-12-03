@@ -42,7 +42,7 @@ public class SequencerAutoConfiguration {
 	@Bean
 	@ConditionalOnMissingBean
 	public SequencerClient sequencerClient(ChainCalls calls, SequencerProperties properties) {
-		return new SequencerClient(calls, properties.sequencerAddress(), properties.factoryAddress());
+		return new SequencerClient(calls, properties.registryAddress(), properties.sequencerAddress(), properties.factoryAddress());
 	}
 
 	@Bean

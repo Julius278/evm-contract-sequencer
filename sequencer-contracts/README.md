@@ -11,6 +11,7 @@ Reusable part of the [evm-contract-sequencer](../README.md), as **Maven artifact
 | `ContractSequencer.sol` | implementation; deployed once, holds workflows and bindings |
 | `ISequencerXmlRenderer.sol`, `SequencerXmlRenderer.sol` | renders the evaluation as XML on chain (replaceable) |
 | `ISequencerReference.sol` | `sequencer()` - implemented by products and factories |
+| `ISequencerRegistry.sol`, `SequencerRegistry.sol` | `sequencerOf(target)` - separate registry (default + per-target assignment), no sequencer code in products or factories |
 
 Hardhat: `import "evm-contract-sequencer/contracts/ISequencerReference.sol";`
 Maven: the sources are on the classpath under `solidity/`.
@@ -29,7 +30,7 @@ CLI: `npx sequencer-validate-workflow <workflow.xml>... [--abi <artifact-or-abi.
 ## Java (`com.julius.sequencer`)
 
 - `contracts.ContractSequencer`, `contracts.SequencerXmlRenderer`: web3j wrappers.
-- `workflow.SequencerDeployer`: deploy sequencer + renderer, publish workflow XML, bind contracts.
+- `workflow.SequencerDeployer`: deploy sequencer + renderer (and a registry), publish workflow XML, bind contracts.
 - `workflow.WorkflowPublisher`: gas-aware publishing (estimate first, fewest transactions, automatic split).
 - `workflow.WorkflowXmlParser`: parse and validate definitions.
 - `abi.CalldataEncoder`, `abi.EvmCall`: encode step transactions, parse `evmstate:call` notation.

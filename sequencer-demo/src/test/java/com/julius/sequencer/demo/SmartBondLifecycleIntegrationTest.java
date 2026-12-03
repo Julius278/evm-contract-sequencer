@@ -69,7 +69,7 @@ class SmartBondLifecycleIntegrationTest {
 		JsonNode target = deployment.get("targets").get(0);
 		String product = target.get("address").asString();
 
-		for (String field : List.of("sequencer", "xmlRenderer", "factory", "settlementToken", "bondImplementation")) {
+		for (String field : List.of("sequencer", "xmlRenderer", "sequencerRegistry", "factory", "settlementToken", "bondImplementation")) {
 			assertDeployedCodeWithinEip170(deployment.get(field).asString());
 		}
 		assertDeployedCodeWithinEip170(product);
@@ -116,6 +116,15 @@ class SmartBondLifecycleIntegrationTest {
 				.content(json.writeValueAsString(Map.of("account", "investorA", "to", product, "transact", "initIssuancePhase()", "args", List.of()))))
 				.andExpect(status().isUnprocessableContent()).andReturn().getResponse().getContentAsString();
 		assertThat(error).contains("Only the issuer");
+
+		// the sequencer can also be found through a separate ISequencerRegistry
+		JsonNode deployment = getJson("/api/demo/deployment");
+		String registry = deployment.get("sequencerRegistry").asString();
+		assertThat(getJson("/api/registries/" + registry + "/sequencer-of/" + product).get("sequencer").asString())
+				.isEqualToIgnoringCase(deployment.get("sequencer").asString());
+		String viaRegistry = mvc.perform(get("/api/contracts/" + product + "/steps?registry=" + registry))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		assertThat(viaRegistry.replaceFirst("timestamp=\"[^\"]+\"", "")).isEqualTo(xml.replaceFirst("timestamp=\"[^\"]+\"", ""));
 
 		JsonNode calldata = postJson("/api/calldata", Map.of("to", product, "transact", "initIssuancePhase()", "args", List.of()));
 		assertThat(calldata.get("data").asString()).hasSize(10); // selector only

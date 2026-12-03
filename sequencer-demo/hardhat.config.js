@@ -27,6 +27,6 @@ module.exports = {
   contractSizer: {
     runOnCompile: true,
     strict: true,
-    only: ["ContractSequencer", "SequencerXmlRenderer", "SmartBond", "SmartBondFactory", "SettlementToken"]
+    only: ["ContractSequencer", "SequencerXmlRenderer", "SequencerRegistry", "SmartBond", "SmartBondFactory", "SettlementToken"]
   }
 };

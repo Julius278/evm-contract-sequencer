@@ -22,8 +22,8 @@ dependency, deployment, and the AI skill that helps any AI assistant write the w
 
 | Module | Artifact | Reusable | Content |
 |---|---|---|---|
-| [`sequencer-contracts`](sequencer-contracts) | Maven `evm-contract-sequencer-contracts`, npm `evm-contract-sequencer` | yes | `IContractSequencer`, `ContractSequencer`, `SequencerXmlRenderer`, `ISequencerXmlRenderer`, `ISequencerReference` (Solidity); web3j wrappers; Java `SequencerDeployer` / `WorkflowXmlParser` / `WorkflowPublisher`; JS `loadWorkflow` / `publishWorkflow`; CLI `sequencer-validate-workflow` |
-| [`sequencer-spring-boot-starter`](sequencer-spring-boot-starter) | Maven `evm-contract-sequencer-spring-boot-starter` | yes | auto-configuration: REST endpoints `/api/contracts/{product}/steps`, `/sequencer`, `/api/calldata`; `SequencerClient` |
+| [`sequencer-contracts`](sequencer-contracts) | Maven `evm-contract-sequencer-contracts`, npm `evm-contract-sequencer` | yes | `IContractSequencer`, `ContractSequencer`, `SequencerXmlRenderer`, `ISequencerXmlRenderer`, `ISequencerReference`, `ISequencerRegistry`, `SequencerRegistry` (Solidity); web3j wrappers; Java `SequencerDeployer` / `WorkflowXmlParser` / `WorkflowPublisher`; JS `loadWorkflow` / `publishWorkflow`; CLI `sequencer-validate-workflow` |
+| [`sequencer-spring-boot-starter`](sequencer-spring-boot-starter) | Maven `evm-contract-sequencer-spring-boot-starter` | yes | auto-configuration: REST endpoints `/api/contracts/{product}/steps`, `/sequencer`, `/api/registries/{registry}/sequencer-of/{target}`, `/api/calldata`; `SequencerClient` |
 | [`sequencer-demo`](sequencer-demo) | not published | example | SmartBond (ERC-6123 / `ISDC`) product, factory, settlement token; workflow XMLs; demo wallet endpoints; frontend; Hardhat tests and deployment scripts |
 | [`skills/sequencer-workflow-xml`](skills/sequencer-workflow-xml) | AI skill (plain Markdown, usable with any AI assistant, e.g. as Claude Code skill) | yes | instructions to generate and validate the workflow XML for a Solidity state-machine contract |
 
@@ -47,8 +47,11 @@ dependency, deployment, and the AI skill that helps any AI assistant write the w
                                         └───────────────────────────────────────────────┘
 ```
 
-- **Product:** implements `ISequencerReference.sequencer()`. The SmartBond forwards to its factory, so
-  `factory.setSequencer()` switches all bonds at once.
+- **Finding the sequencer of a product:**
+  - **Product reference:** the product implements `ISequencerReference.sequencer()`. The SmartBond forwards to
+    its factory, so `factory.setSequencer()` switches all bonds at once.
+  - **Registry:** a separate `ISequencerRegistry` answers `sequencerOf(product)`, with no sequencer code in
+    products or factories.
 - **ContractSequencer** (`IContractSequencer`): deployed once, independent of product code and contract
   size. Workflows are bound by codehash (all clones of a factory) or by address (`bindContract`, e.g. an
   existing SDC).
@@ -110,8 +113,9 @@ function sequencer() external view returns (address);
 
 | Method | Path | Content |
 |---|---|---|
-| GET | `/api/contracts/{product}/steps?caller=&onlyEnabled=` | XML from `sequencer.evaluateXml`, unchanged. `onlyEnabled=true` leaves out steps the caller cannot execute right now. |
-| GET | `/api/contracts/{product}/sequencer` | sequencer of the product |
+| GET | `/api/contracts/{product}/steps?caller=&onlyEnabled=&registry=` | XML from `sequencer.evaluateXml`, unchanged. `onlyEnabled=true` leaves out steps the caller cannot execute right now. |
+| GET | `/api/contracts/{product}/sequencer` | sequencer of the product (optional `?registry=0x…`) |
+| GET | `/api/registries/{registry}/sequencer-of/{target}` | sequencer an `ISequencerRegistry` names for the target |
 | POST | `/api/calldata` | `{to, transact, args}` → `{data}` for the wallet; reference arguments are read from `to` |
 
 Demo module only: `GET /api/demo/accounts`, `/api/demo/deployment`, `/api/demo/time`,
@@ -124,7 +128,7 @@ Prerequisites: Java 21, Maven, Node.js/npm. Built with Spring Boot 4.2 and web3j
 ```bash
 mvn install                                   # all modules (the demo runs npm install itself)
 cd sequencer-demo
-npm test                                      # Hardhat: product, sequencer, XML rendering, contract sizes (41 tests)
+npm test                                      # Hardhat: product, sequencer, XML rendering, contract sizes (43 tests)
 npm run node                                  # local chain (separate terminal)
 npm run deploy:demo                           # deployment -> sequencer-demo/target/demo-deployment.json
 cd .. && SEQUENCER_IT_RPC_URL=http://127.0.0.1:8545 mvn test   # + integration tests against the chain
@@ -160,6 +164,7 @@ Current sizes:
 | ContractSequencer | 16.4 KiB |
 | SequencerXmlRenderer | 13.1 KiB |
 | SmartBond | 14.6 KiB |
+| SequencerRegistry | 1.4 KiB |
 | Factory | 2.1 KiB |
 | Token | 4.0 KiB |
 
@@ -183,7 +188,7 @@ investorB). Never use them on a real network.
 | `sequencer-demo/contracts/ISDC.sol`, `IERC20Settlement.sol` | unchanged from [finmath-smart-derivative-contract](https://github.com/Julius278/finmath-smart-derivative-contract/tree/main/solidity/derivatives/contracts/sdc) (CC0-1.0) |
 | `sequencer-demo/contracts/SmartBond.sol` | based on `SmartBondContract.sol` from the same repository, changes listed in the header comment |
 | `sequencer-demo/contracts/SettlementToken.sol` | own implementation of `IERC20Settlement`, modelled after `ERC20Settlement.sol` |
-| `sequencer-contracts/contracts/*.sol`, `sequencer-demo/contracts/SmartBondFactory.sol` | own implementation |
+| `sequencer-contracts/contracts/*.sol` (incl. `SequencerRegistry.sol`), `sequencer-demo/contracts/SmartBondFactory.sol` | own implementation |
 
 ## Limitations
 

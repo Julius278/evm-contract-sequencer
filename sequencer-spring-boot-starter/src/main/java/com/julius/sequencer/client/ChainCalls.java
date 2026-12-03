@@ -33,6 +33,13 @@ public class ChainCalls {
 		return result == null || result.isEmpty() ? null : result.get(0).toString();
 	}
 
+	/** {@code function(address)(address)}, e.g. ISequencerRegistry.sequencerOf; null if the call fails. */
+	public String address(String contract, String function, String argument) {
+		List<Type> result = call(contract, new Function(function, List.of(new Address(argument)),
+				List.of(new TypeReference<Address>() { })), false);
+		return result == null || result.isEmpty() ? null : result.get(0).toString();
+	}
+
 	/** {@code evaluateXml(address,address,bool)(string)} on a sequencer; reverts are reported with their reason. */
 	public String evaluateXml(String sequencer, String target, String caller, boolean onlyEnabled) {
 		Function f = new Function("evaluateXml", List.of(new Address(target), new Address(caller), new Bool(onlyEnabled)),
