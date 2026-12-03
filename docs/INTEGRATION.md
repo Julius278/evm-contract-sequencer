@@ -238,6 +238,7 @@ sequencer:
 | Method | Path | Result |
 |---|---|---|
 | GET | `{base-path}/contracts/{product}/steps?caller=0x…&onlyEnabled=false[&registry=0x…][&sequencer=0x…]` | XML rendered on chain (`application/xml`), passed through unchanged |
+| GET | `{base-path}/contracts/{product}/steps-xml?…` | same as `/steps` with the same parameters, e.g. for links in a browser |
 | GET | `{base-path}/contracts/{product}/sequencer[?registry=0x…]` | `{"product": "0x…", "sequencer": "0x…"}` |
 | GET | `{base-path}/registries/{registry}/sequencer-of/{target}` | `{"registry": "0x…", "target": "0x…", "sequencer": "0x…"}` from `ISequencerRegistry.sequencerOf(target)` |
 | POST | `{base-path}/calldata` | `{"to", "transact", "args"}` → `{"data": "0x…"}`; reference arguments `{"evmstate:call": "…"}` are read from `to` |

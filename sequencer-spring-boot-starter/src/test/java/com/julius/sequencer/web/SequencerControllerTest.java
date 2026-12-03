@@ -136,4 +136,15 @@ class SequencerControllerTest {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error").value("Give either sequencer or registry, not both"));
 	}
+
+	@Test
+	void theStepsXmlAliasAcceptsTheSameParameters() throws Exception {
+		when(calls.evaluateXml(SEQUENCER, PRODUCT, ZERO, true)).thenReturn(XML);
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/steps-xml?onlyEnabled=true&sequencer=" + SEQUENCER))
+				.andExpect(status().isOk())
+				.andExpect(content().string(XML));
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/steps-xml?sequencer=" + SEQUENCER + "&registry=" + REGISTRY))
+				.andExpect(status().isBadRequest());
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/steps.xml")).andExpect(status().isNotFound());
+	}
 }
