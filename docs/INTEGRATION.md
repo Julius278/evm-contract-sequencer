@@ -231,7 +231,7 @@ sequencer:
   api:
     enabled: true                        # false: no endpoints, SequencerClient bean only
     base-path: /api                      # prefix of the endpoints
-    calldata-enabled: true               # false: POST {base-path}/calldata is not registered (security)
+    calldata-enabled: false              # default false (security): POST {base-path}/calldata is not registered
 ```
 
 **Endpoints:**
@@ -242,7 +242,7 @@ sequencer:
 | GET | `{base-path}/contracts/{product}/steps-xml?…` | same as `/steps` with the same parameters, e.g. for links in a browser |
 | GET | `{base-path}/contracts/{product}/sequencer[?registry=0x…]` | `{"product": "0x…", "sequencer": "0x…"}` |
 | GET | `{base-path}/registries/{registry}/sequencer-of/{target}` | `{"registry": "0x…", "target": "0x…", "sequencer": "0x…"}` from `ISequencerRegistry.sequencerOf(target)` |
-| POST | `{base-path}/calldata` | `{"to", "transact", "args"}` → `{"data": "0x…"}`; reference arguments `{"evmstate:call": "…"}` are read from `to` |
+| POST | `{base-path}/calldata` | only with `sequencer.api.calldata-enabled=true`: `{"to", "transact", "args"}` → `{"data": "0x…"}`; reference arguments `{"evmstate:call": "…"}` are read from `to` |
 
 - **Finding the sequencer:**
   - With `sequencer=0x…`, that sequencer is asked directly; nothing is read from the product.
@@ -276,9 +276,10 @@ The frontend needs no product knowledge. It renders the XML:
 5. **Inputs:** prefill them with `seq:param/@value`. For `reference="true"` show the reference only and
    send `{"evmstate:call": "<call>"}` as the argument.
 6. **Send:** `POST {base-path}/calldata` with `to` = `@target`, `transact` = `seq:step/@transact` and the
-   arguments, then let the wallet send `{to, data}`. If the calldata endpoint is switched off
-   (`sequencer.api.calldata-enabled=false`), encode the transaction in the frontend (e.g. ethers) from
-   `transact` and the arguments.
+   arguments, then let the wallet send `{to, data}`. The calldata endpoint is **off by default** for security
+   reasons. Either switch it on (`sequencer.api.calldata-enabled=true`), implement your own endpoint with the
+   `TransactionEncoder` bean (e.g. with your own authorization), or encode the transaction in the frontend
+   (e.g. ethers) from `transact` and the arguments.
 7. **API endpoint (optional):** a step can offer `seq:api` (`method`, `url`, `description`) in addition to the
    transaction, with its own `seq:param` children (direct children of `seq:api`, not of `seq:step`; they can
    differ from the transaction parameters).

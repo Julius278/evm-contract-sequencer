@@ -12,8 +12,9 @@ import com.julius.sequencer.client.TransactionEncoder;
 
 /**
  * Generic calldata endpoint: encodes a step transaction and resolves reference arguments with eth_call on the
- * given contract. Can be switched off for security reasons with {@code sequencer.api.calldata-enabled=false};
- * it is then not registered at all.
+ * given contract. Off by default for security reasons; only registered with
+ * {@code sequencer.api.calldata-enabled=true}. Applications can instead implement their own endpoint with the
+ * {@link TransactionEncoder} bean.
  */
 @RestController
 @RequestMapping("${sequencer.api.base-path:/api}")

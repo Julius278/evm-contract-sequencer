@@ -24,6 +24,7 @@ import com.julius.sequencer.client.ChainException;
 
 /** The endpoints are registered by the auto-configuration alone (no application code besides the starter). */
 @SpringBootTest(classes = TestApplication.class, properties = {
+		"sequencer.api.calldata-enabled=true",
 		"sequencer.registry-address=0x00000000000000000000000000000000000000f1",
 		"sequencer.sequencer-address=0x00000000000000000000000000000000000000aa" })
 @AutoConfigureMockMvc

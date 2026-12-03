@@ -24,9 +24,11 @@ public record SequencerProperties(
 	 * @param enabled         registers the REST endpoints (GET {basePath}/contracts/{product}/steps, ...)
 	 * @param basePath        path prefix of the endpoints
 	 * @param calldataEnabled registers POST {basePath}/calldata (encodes transactions, reads reference arguments
-	 *                        with eth_call on the given contract); switch off for security reasons if not needed
+	 *                        with eth_call on the given contract). Off by default for security reasons:
+	 *                        applications implement such an endpoint themselves (TransactionEncoder bean) or
+	 *                        switch it on explicitly
 	 */
 	public record Api(@DefaultValue("true") boolean enabled, @DefaultValue("/api") String basePath,
-			@DefaultValue("true") boolean calldataEnabled) {
+			@DefaultValue("false") boolean calldataEnabled) {
 	}
 }
