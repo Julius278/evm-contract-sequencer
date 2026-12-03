@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contract Sequencer</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2230; --muted: #5d6677; --border: #dde1e8;
+    --accent: #2f5bd3; --accent-soft: #e7edfc; --ok: #1d7a46; --ok-soft: #e3f4ea;
+    --bad: #b3261e; --bad-soft: #fbe9e7; --warn: #8a5a00; --warn-soft: #fff4dc;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12151b; --panel: #1b2029; --text: #e6e9ef; --muted: #9aa3b2; --border: #2c3340;
+      --accent: #7ea2ff; --accent-soft: #1f2a45; --ok: #6fd39b; --ok-soft: #173326;
+      --bad: #ff8a80; --bad-soft: #3a1d1b; --warn: #f3c26b; --warn-soft: #3a2e14;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  label { color: var(--muted); font-size: 13px; }
+  input, select, button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; }
+  input { min-width: 0; }
+  input.addr { flex: 1 1 360px; font-family: var(--mono); font-size: 13px; }
+  button { cursor: pointer; background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.secondary { background: var(--panel); color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  code, .mono { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; font-size: 13px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; }
+  .timeline { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+  .state { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+  .state.final { border-style: dashed; }
+  .state.current { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .b-ok { background: var(--ok-soft); color: var(--ok); }
+  .b-bad { background: var(--bad-soft); color: var(--bad); }
+  .b-warn { background: var(--warn-soft); color: var(--warn); }
+  .b-info { background: var(--accent-soft); color: var(--accent); }
+  .step { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-top: 10px; }
+  .step.next { border: 2px solid var(--accent); background: var(--accent-soft); }
+  .step.disabled { opacity: .8; }
+  .step-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+  .step-title { font-weight: 600; }
+  ul.guards { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13px; }
+  ul.guards li { padding: 2px 0; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .params { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; margin-top: 10px; align-items: center; }
+  .params input { width: 100%; font-family: var(--mono); font-size: 13px; }
+  .params input.ref { background: var(--bg); color: var(--muted); font-style: italic; }
+  .hint { grid-column: 2; color: var(--muted); font-size: 12px; margin-top: -4px; }
+  .msg { font-size: 13px; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.error { color: var(--bad); }
+  .hidden { display: none !important; }
+  .empty { color: var(--muted); font-style: italic; }
+  details { margin-top: 12px; }
+  pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px; overflow-x: auto; font-size: 12px; }
+  @media (max-width: 560px) { .params { grid-template-columns: 1fr; } .hint { grid-column: 1; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Contract Sequencer</h1>
+  <p class="sub">Shows what the product contract allows next. Everything below is rendered from the XML the product's sequencer returns on chain.</p>
+
+  <section class="panel">
+    <h2>Product</h2>
+    <div class="row">
+      <select id="targets" class="hidden" aria-label="Demo products"></select>
+      <input class="addr" id="target" placeholder="Product contract address 0x…" aria-label="Product contract address">
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label for="caller">Ask as</label>
+      <select id="caller" aria-label="Caller"></select>
+      <input class="addr hidden" id="callerCustom" placeholder="Caller address 0x…" aria-label="Custom caller">
+      <label class="row" style="gap:4px"><input type="checkbox" id="onlyEnabled"> only possible actions</label>
+      <button id="loadBtn">Ask sequencer</button>
+    </div>
+    <div class="row hidden" id="timeControls" style="margin-top:8px">
+      <label for="advance">Demo chain time</label>
+      <select id="advance">
+        <option value="86400">+1 day</option>
+        <option value="2592000">+30 days</option>
+        <option value="31536000" selected>+365 days</option>
+        <option value="32400000">+375 days</option>
+      </select>
+      <button class="secondary" id="advanceBtn">Advance</button>
+    </div>
+    <div class="msg" id="loadMsg"></div>
+  </section>
+
+  <section class="panel hidden" id="resultPanel">
+    <div class="row" style="justify-content:space-between">
+      <h2 id="workflowTitle">Workflow</h2>
+      <a id="xmlLink" target="_blank">XML</a>
+    </div>
+    <div class="timeline" id="timeline"></div>
+    <dl class="kv" id="resultInfo" style="margin-top:8px"></dl>
+    <div id="steps"></div>
+    <details><summary>Raw sequencer response (XML)</summary><pre id="rawXml"></pre></details>
+  </section>
+</main>
+
+<script>
+(() => {
+  const SEQ = "urn:evm-contract-sequencer:result:1.0";
+  const EVMSTATE = "urn:evm:state:1.0";
+  const $ = (id) => document.getElementById(id);
+  const ui = { demo: false, accounts: [] };
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } }
+  };
+  const msg = (el, text, error = false) => { el.textContent = text || ""; el.classList.toggle("error", !!error); };
+
+  async function json(path, options = {}) {
+    const res = await fetch(path, { headers: { "Accept": "application/json", "Content-Type": "application/json" }, ...options });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || res.statusText);
+    return body;
+  }
+
+  // --- XML helpers: the response is used as is, no product knowledge here -------------------------
+  const all = (el, name) => [...el.getElementsByTagNameNS(SEQ, name)];
+  const one = (el, name) => all(el, name)[0];
+  const attr = (el, name) => (el && el.hasAttribute(name) ? el.getAttribute(name) : null);
+  const call = (el) => (el ? el.getAttributeNS(EVMSTATE, "call") : "");
+
+  async function init() {
+    try {
+      ui.accounts = await json("/api/demo/accounts");
+      ui.demo = true;
+      $("timeControls").classList.remove("hidden");
+      const deployment = await json("/api/demo/deployment").catch(() => null);
+      if (deployment && deployment.targets) {
+        $("targets").innerHTML = `<option value="">demo products…</option>` +
+          deployment.targets.map((t) => `<option value="${t.address}">${esc(t.name)}</option>`).join("");
+        $("targets").classList.remove("hidden");
+      }
+    } catch { ui.demo = false; }
+    $("caller").innerHTML = [`<option value="">anonymous (no role check)</option>`]
+      .concat(ui.accounts.map((a) => `<option value="${a.address}">${esc(a.name)} – ${a.address.slice(0, 10)}…</option>`))
+      .concat([`<option value="custom">other address…</option>`]).join("");
+    const saved = (store.get("caller") || "").toLowerCase();
+    const match = [...$("caller").options].find((o) => o.value.toLowerCase() === saved);
+    if (match) $("caller").value = match.value;
+    $("onlyEnabled").checked = store.get("onlyEnabled") === "1";
+    const t = store.get("target");
+    if (t) { $("target").value = t; ask(); }
+  }
+
+  const caller = () => ($("caller").value === "custom" ? $("callerCustom").value.trim() : $("caller").value);
+  const accountName = (address) => (ui.accounts.find((x) => x.address.toLowerCase() === (address || "").toLowerCase()) || {}).name;
+
+  async function ask() {
+    const target = $("target").value.trim();
+    if (!target) return;
+    store.set("target", target);
+    store.set("caller", $("caller").value);
+    msg($("loadMsg"), "");
+    store.set("onlyEnabled", $("onlyEnabled").checked ? "1" : "");
+    const query = new URLSearchParams();
+    if (caller()) query.set("caller", caller());
+    if ($("onlyEnabled").checked) query.set("onlyEnabled", "true");
+    const url = `/api/contracts/${target}/steps${query.size ? "?" + query : ""}`;
+    try {
+      const res = await fetch(url, { headers: { "Accept": "application/xml" } });
+      const text = await res.text();
+      if (!res.ok) throw new Error((JSON.parse(text || "{}").error) || res.statusText);
+      const doc = new DOMParser().parseFromString(text, "application/xml");
+      if (doc.getElementsByTagName("parsererror").length) throw new Error("Invalid XML from sequencer");
+      $("xmlLink").href = url;
+      $("rawXml").textContent = text;
+      render(doc.documentElement);
+    } catch (e) {
+      $("resultPanel").classList.add("hidden");
+      msg($("loadMsg"), e.message, true);
+    }
+  }
+
+  const STATUS = {
+    FINAL: ["b-info", "Final state – lifecycle completed"],
+    ACTION_AVAILABLE: ["b-ok", "Action available"],
+    WAITING_FOR_OTHER_PARTY: ["b-warn", "Waiting for another party"],
+    WAITING_FOR_CONDITION: ["b-warn", "Waiting for a condition"]
+  };
+
+  function render(root) {
+    $("resultPanel").classList.remove("hidden");
+    $("workflowTitle").textContent = attr(root, "workflowName") || attr(root, "workflow");
+    $("timeline").innerHTML = all(root, "stateDef").map((s) =>
+      `<span class="state ${attr(s, "final") === "true" ? "final" : ""} ${attr(s, "current") === "true" ? "current" : ""}">${esc(attr(s, "name"))}</span>`).join("");
+    const state = one(root, "state");
+    const status = one(root, "status").textContent;
+    const next = one(root, "nextStep");
+    const [cls, text] = STATUS[status] || ["b-info", status];
+    const who = attr(root, "caller");
+    $("resultInfo").innerHTML = `
+      <dt>Status</dt><dd><span class="badge ${cls}">${esc(text)}</span></dd>
+      <dt>State</dt><dd><code>${esc(call(state))}</code> = ${esc(attr(state, "value"))} (${esc(attr(state, "name"))})</dd>
+      <dt>Next step</dt><dd>${next ? `<code>${esc(attr(next, "transact"))}</code>` : '<span class="empty">none for this caller</span>'}</dd>
+      <dt>Product</dt><dd class="mono">${esc(attr(root, "target"))}</dd>
+      <dt>Sequencer</dt><dd class="mono">${esc(attr(root, "sequencer"))}</dd>
+      <dt>Caller</dt><dd class="mono">${who ? esc(who) + (accountName(who) ? ` (${esc(accountName(who))})` : "") : "anonymous"}</dd>
+      <dt>Chain time</dt><dd>${esc(attr(root, "timestamp"))}</dd>`;
+    const steps = all(root, "step").sort((a, b) => (attr(b, "next") === "true") - (attr(a, "next") === "true"));
+    const filtered = attr(root, "onlyEnabled") === "true";
+    $("steps").innerHTML = steps.length ? steps.map((s, i) => stepHtml(root, s, i)).join("")
+      : `<p class="empty">${filtered ? "No action possible for this caller right now." : "No steps – the contract is in a final state."}</p>`;
+    steps.forEach((s, i) => bind(root, s, i));
+  }
+
+  function stepHtml(root, s, i) {
+    const enabled = attr(s, "enabled") === "true";
+    const roles = one(s, "roles");
+    const roleNames = roles ? all(roles, "role").map((r) => r.textContent) : [];
+    const checked = roles && attr(roles, "checked") === "true";
+    const roleBadge = roles
+      ? `<span class="badge ${!checked ? "b-info" : attr(roles, "satisfied") === "true" ? "b-ok" : "b-bad"}">role: ${esc(roleNames.join(" | "))}${checked ? "" : " (not checked)"}</span>`
+      : '<span class="badge b-info">anybody</span>';
+    const flags = [
+      attr(s, "next") === "true" ? '<span class="badge b-info">next step</span>' : "",
+      attr(s, "optional") === "true" ? '<span class="badge b-info">optional</span>' : "",
+      `<span class="badge ${enabled ? "b-ok" : "b-bad"}">${enabled ? "enabled" : "blocked"}</span>`, roleBadge
+    ].join(" ");
+    const guards = all(s, "guard").map((g) => {
+      const ok = attr(g, "satisfied") === "true";
+      const expected = attr(g, "expected") ? `${attr(g, "value")} (${attr(g, "expected")})` : attr(g, "value");
+      return `<li><span class="${ok ? "ok" : "bad"}">${ok ? "✓" : "✗"}</span> ${esc(g.textContent)} –
+        <code>${esc(call(g))}</code> = <strong>${esc(attr(g, "actual"))}</strong>, required ${esc(attr(g, "op"))} ${esc(expected)}</li>`;
+    }).join("");
+    const params = all(s, "param").map((p, k) => {
+      const source = call(p);
+      const reference = attr(p, "reference") === "true";
+      const hint = [p.textContent, reference ? `reference: read from the product (${source}) when the transaction is built`
+        : source ? `suggested by ${source}` : attr(p, "value") !== null ? "suggested by the workflow" : ""].filter(Boolean).join(" · ");
+      const input = reference
+        ? `<input id="p-${i}-${k}" class="ref" value="→ ${esc(source)}" disabled>`
+        : `<input id="p-${i}-${k}" value="${esc(attr(p, "value") ?? "")}">`;
+      return `<label for="p-${i}-${k}">${esc(attr(p, "name"))} <code>${esc(attr(p, "type"))}</code></label>
+        ${input}
+        ${hint ? `<div class="hint">${esc(hint)}</div>` : ""}`;
+    }).join("");
+    const account = accountName(attr(root, "caller"));
+    return `<div class="step ${attr(s, "next") === "true" ? "next" : ""} ${enabled ? "" : "disabled"}">
+      <div class="step-head"><span class="step-title">${esc(attr(s, "label"))}</span><span>${flags}</span></div>
+      <div class="mono" style="margin-top:4px">${esc(attr(s, "transact"))} → ${esc(attr(s, "to"))}</div>
+      ${guards ? `<ul class="guards">${guards}</ul>` : ""}
+      ${params ? `<div class="params">${params}</div>` : ""}
+      <div class="row" style="margin-top:10px">
+        ${ui.demo ? `<button data-exec="${i}" ${enabled && account ? "" : "disabled"}>Execute as ${esc(account || "…")}</button>` : ""}
+        <button class="secondary" data-calldata="${i}">Calldata</button>
+      </div>
+      <div class="msg" id="msg-${i}"></div>
+    </div>`;
+  }
+
+  function bind(root, s, i) {
+    // references are passed as such and resolved on the product when the transaction is encoded
+    const args = () => all(s, "param").map((p, k) => (attr(p, "reference") === "true"
+      ? { "evmstate:call": call(p) } : $(`p-${i}-${k}`).value));
+    const out = $(`msg-${i}`);
+    const exec = document.querySelector(`[data-exec="${i}"]`);
+    if (exec) exec.onclick = async () => {
+      exec.disabled = true;
+      msg(out, "sending…");
+      try {
+        const r = await json("/api/demo/transactions", { method: "POST", body: JSON.stringify({
+          account: accountName(attr(root, "caller")), to: attr(root, "target"), transact: attr(s, "transact"), args: args() }) });
+        msg(out, `tx ${r.transactionHash}`);
+        await ask();
+      } catch (e) { msg(out, e.message, true); exec.disabled = false; }
+    };
+    document.querySelector(`[data-calldata="${i}"]`).onclick = async () => {
+      try {
+        const r = await json("/api/calldata", { method: "POST", body: JSON.stringify({ to: attr(root, "target"), transact: attr(s, "transact"), args: args() }) });
+        msg(out, `to:   ${attr(root, "target")}\ndata: ${r.data}`);
+      } catch (e) { msg(out, e.message, true); }
+    };
+  }
+
+  $("targets").onchange = () => { if ($("targets").value) { $("target").value = $("targets").value; ask(); } };
+  $("caller").onchange = () => {
+    $("callerCustom").classList.toggle("hidden", $("caller").value !== "custom");
+    if ($("target").value) ask();
+  };
+  $("loadBtn").onclick = ask;
+  $("onlyEnabled").onchange = () => { if ($("target").value) ask(); };
+  $("target").addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
+  $("advanceBtn").onclick = async () => {
+    try {
+      const r = await json(`/api/demo/advance-time?seconds=${$("advance").value}`, { method: "POST" });
+      msg($("loadMsg"), `chain time ${new Date(r.timestamp * 1000).toISOString()}`);
+      await ask();
+    } catch (e) { msg($("loadMsg"), e.message, true); }
+  };
+  init();
+})();
+</script>
+</body>
+</html>

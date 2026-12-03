@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Workflow definition for the Smart Derivative Contract (ERC-6123), reference implementation
+  SDC.sol / SDCOwnBalance.sol from finmath-smart-derivative-contract:
+  https://github.com/Julius278/finmath-smart-derivative-contract/tree/main/solidity/derivatives/contracts/sdc
+
+  Shows that the sequencer works for an existing contract without changing it: only
+  getTradeState()(uint8) is needed. SDC.sol has no public getters for party1/party2, so the
+  counterparty role cannot be checked by the sequencer; the contract itself enforces it
+  (onlyCounterparty). Bind it with ContractSequencer.bindContract(sdcAddress, "sdc").
+-->
+<wf:workflow
+    xmlns:wf="urn:evm-contract-sequencer:workflow:1.0"
+    xmlns:evmstate="urn:evm:state:1.0"
+    id="sdc"
+    name="Smart Derivative Contract (ERC-6123)">
+
+    <wf:state evmstate:call="getTradeState()(uint8)">
+        <wf:value index="0" name="Inactive"/>
+        <wf:value index="1" name="Incepted"/>
+        <wf:value index="2" name="Confirmed"/>
+        <wf:value index="3" name="Valuation"/>
+        <wf:value index="4" name="InTransfer"/>
+        <wf:value index="5" name="Settled"/>
+        <wf:value index="6" name="Terminated" final="true"/>
+    </wf:state>
+
+    <wf:steps>
+        <wf:step id="inceptTrade" label="Incept trade"
+                 from="Inactive" to="Incepted"
+                 transact="inceptTrade(address,string,int256,int256,string)">
+            <wf:param type="address" name="withParty"/>
+            <wf:param type="string" name="tradeData"/>
+            <wf:param type="int256" name="position"/>
+            <wf:param type="int256" name="paymentAmount"/>
+            <wf:param type="string" name="initialSettlementData"/>
+        </wf:step>
+        <wf:step id="confirmTrade" label="Confirm trade (counterparty)"
+                 from="Incepted" to="Confirmed"
+                 transact="confirmTrade(address,string,int256,int256,string)">
+            <wf:param type="address" name="withParty" description="Party that incepted the trade"/>
+            <wf:param type="string" name="tradeData" description="Trade data of the inception"
+                      evmstate:call="getTradeData()(string)" reference="true"/>
+            <wf:param type="int256" name="position"/>
+            <wf:param type="int256" name="paymentAmount"/>
+            <wf:param type="string" name="initialSettlementData"/>
+        </wf:step>
+        <wf:step id="afterTransfer" label="Report transfer result (settlement token)"
+                 from="InTransfer" to="Settled"
+                 transact="afterTransfer(uint256,bool)">
+            <wf:param type="uint256" name="transactionHash"/>
+            <wf:param type="bool" name="success"/>
+        </wf:step>
+        <wf:step id="initiateSettlement" label="Initiate settlement"
+                 from="Settled" to="Valuation"
+                 transact="initiateSettlement()"/>
+        <wf:step id="performSettlement" label="Perform settlement (valuation result)"
+                 from="Valuation" to="InTransfer"
+                 transact="performSettlement(int256,string)">
+            <wf:param type="int256" name="settlementAmount"/>
+            <wf:param type="string" name="settlementData"/>
+        </wf:step>
+        <wf:step id="requestTradeTermination" label="Request mutual termination"
+                 from="Settled" to="Settled" optional="true"
+                 transact="requestTradeTermination(string,int256)">
+            <wf:param type="string" name="tradeId" evmstate:call="getTradeID()(string)"/>
+            <wf:param type="int256" name="terminationPayment"/>
+        </wf:step>
+        <wf:step id="confirmTradeTermination" label="Confirm mutual termination"
+                 from="Settled" to="Valuation" optional="true"
+                 transact="confirmTradeTermination(string,int256)">
+            <wf:param type="string" name="tradeId" evmstate:call="getTradeID()(string)"/>
+            <wf:param type="int256" name="terminationPayment"/>
+        </wf:step>
+    </wf:steps>
+</wf:workflow>

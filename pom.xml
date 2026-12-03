@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>org.springframework.boot</groupId>
+		<artifactId>spring-boot-starter-parent</artifactId>
+		<version>3.5.16</version>
+		<relativePath/> <!-- lookup parent from repository -->
+	</parent>
+	<groupId>com.julius.sequencer</groupId>
+	<artifactId>evm-contract-sequencer</artifactId>
+	<version>0.0.1-SNAPSHOT</version>
+	<name>evm-contract-sequencer</name>
+	<description>Generic on-chain sequencer for state-machine smart contracts (Spring Boot &amp; web3j)</description>
+
+	<properties>
+		<java.version>21</java.version>
+		<web3j-maven-plugin.version>5.0.2</web3j-maven-plugin.version>
+		<web3j-core.version>5.0.3</web3j-core.version>
+		<!-- Solidity version used in the contract pragmas (pragma solidity ^x.y.z;).
+		     The pragma is widened to >=x.y.z <0.9.0 before compilation so that the web3j plugin
+		     can use any available 0.8 compiler. -->
+		<solidity.compiler.version>0.8.20</solidity.compiler.version>
+	</properties>
+
+	<dependencies>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-web</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-validation</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.web3j</groupId>
+			<artifactId>core</artifactId>
+			<version>${web3j-core.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>2.8.17</version>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<!-- 0. initialize: npm install (OpenZeppelin sources for the contracts, Hardhat for tests) -->
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>exec-maven-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>npm-install</id>
+						<phase>initialize</phase>
+						<goals>
+							<goal>exec</goal>
+						</goals>
+						<configuration>
+							<executable>npm</executable>
+							<workingDirectory>${basedir}</workingDirectory>
+							<arguments>
+								<argument>install</argument>
+								<argument>--no-audit</argument>
+								<argument>--no-fund</argument>
+							</arguments>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
+			<!-- 1. generate-sources: copy the Solidity sources (own + OpenZeppelin) to target/contracts -->
+			<plugin>
+				<artifactId>maven-resources-plugin</artifactId>
+				<configuration>
+					<encoding>UTF-8</encoding>
+				</configuration>
+				<executions>
+					<execution>
+						<id>copy-contracts-to-target-contracts</id>
+						<phase>generate-sources</phase>
+						<goals>
+							<goal>copy-resources</goal>
+						</goals>
+						<configuration>
+							<encoding>UTF-8</encoding>
+							<outputDirectory>${project.build.directory}/contracts</outputDirectory>
+							<resources>
+								<resource>
+									<directory>${basedir}/node_modules/</directory>
+									<includes>
+										<include>@openzeppelin/contracts/token/ERC20/ERC20.sol</include>
+										<include>@openzeppelin/contracts/token/ERC20/IERC20.sol</include>
+										<include>@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol</include>
+										<include>@openzeppelin/contracts/utils/Context.sol</include>
+										<include>@openzeppelin/contracts/utils/Errors.sol</include>
+										<include>@openzeppelin/contracts/interfaces/draft-IERC6093.sol</include>
+										<include>@openzeppelin/contracts/proxy/Clones.sol</include>
+									</includes>
+								</resource>
+								<resource>
+									<directory>${basedir}/src/main/resources/contracts/</directory>
+									<includes>
+										<include>*.sol</include>
+									</includes>
+								</resource>
+							</resources>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
+			<!-- 2. process-sources: widen the pragma of the copied contracts -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-antrun-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>normalize-solidity-pragmas</id>
+						<phase>process-sources</phase>
+						<goals>
+							<goal>run</goal>
+						</goals>
+						<configuration>
+							<target>
+								<replace
+										dir="${project.build.directory}/contracts"
+										encoding="UTF-8"
+										token="pragma solidity ^${solidity.compiler.version};"
+										value="pragma solidity &gt;=${solidity.compiler.version} &lt;0.9.0;">
+									<include name="**/*.sol"/>
+								</replace>
+							</target>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
+			<!-- 3. generate-resources: compile the contracts and generate the Java wrappers -->
+			<plugin>
+				<groupId>org.web3j</groupId>
+				<artifactId>web3j-maven-plugin</artifactId>
+				<version>${web3j-maven-plugin.version}</version>
+				<dependencies>
+					<dependency>
+						<groupId>org.web3j</groupId>
+						<artifactId>web3j-sokt</artifactId>
+						<version>0.7.0</version>
+					</dependency>
+				</dependencies>
+				<executions>
+					<execution>
+						<id>generate-resources-web3j</id>
+						<phase>generate-resources</phase>
+						<goals>
+							<goal>generate-sources</goal>
+						</goals>
+					</execution>
+				</executions>
+				<configuration>
+					<packageName>com.julius.sequencer.contracts</packageName>
+					<sourceDestination>${project.build.directory}/generated-sources/contracts</sourceDestination>
+					<soliditySourceFiles>
+						<directory>${project.build.directory}/contracts</directory>
+						<includes>
+							<include>*.sol</include>
+						</includes>
+					</soliditySourceFiles>
+					<pathPrefixes>
+						<pathPrefix>@openzeppelin=./@openzeppelin</pathPrefix>
+					</pathPrefixes>
+				</configuration>
+			</plugin>
+
+			<!-- 4. process-resources: add the generated wrappers to the compile sources -->
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>build-helper-maven-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>add-processed-solidity-wrapper</id>
+						<phase>process-resources</phase>
+						<goals>
+							<goal>add-source</goal>
+						</goals>
+						<configuration>
+							<sources>
+								<source>${project.build.directory}/generated-sources/contracts</source>
+							</sources>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+		</plugins>
+	</build>
+
+</project>
