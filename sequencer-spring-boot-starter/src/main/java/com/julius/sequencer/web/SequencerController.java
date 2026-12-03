@@ -35,13 +35,26 @@ public class SequencerController {
 	/**
 	 * Possible and next steps of the product for the caller: XML rendered on chain by its sequencer.
 	 * onlyEnabled=true leaves out the steps the caller cannot execute now (default: all steps of the state).
+	 * The sequencer is the given one (sequencer=0x…), the one of the given registry (registry=0x…), or found via
+	 * the product and the configured fallbacks. Giving both sequencer and registry is rejected (400).
 	 */
-	@GetMapping(value = { "/contracts/{address}/steps", "/contracts/{address}/steps.xml" }, produces = MediaType.APPLICATION_XML_VALUE)
+	@GetMapping(value = { "/contracts/{address}/steps", "/contracts/{address}/steps-xml" }, produces = MediaType.APPLICATION_XML_VALUE)
 	public String steps(@PathVariable String address, @RequestParam(required = false) String caller,
-			@RequestParam(defaultValue = "false") boolean onlyEnabled, @RequestParam(required = false) String registry) {
-		return registry == null || registry.isBlank()
-				? client.stepsXml(address, caller, onlyEnabled)
-				: client.stepsXml(registry, address, caller, onlyEnabled);
+			@RequestParam(defaultValue = "false") boolean onlyEnabled, @RequestParam(required = false) String registry,
+			@RequestParam(required = false) String sequencer) {
+		if (notBlank(sequencer) && notBlank(registry)) {
+			throw new IllegalArgumentException("Give either sequencer or registry, not both");
+		}
+		if (notBlank(sequencer)) {
+			return client.stepsXmlFromSequencer(sequencer, address, caller, onlyEnabled);
+		}
+		return notBlank(registry)
+				? client.stepsXml(registry, address, caller, onlyEnabled)
+				: client.stepsXml(address, caller, onlyEnabled);
+	}
+
+	private static boolean notBlank(String value) {
+		return value != null && !value.isBlank();
 	}
 
 	/**

@@ -237,15 +237,24 @@ sequencer:
 
 | Method | Path | Result |
 |---|---|---|
-| GET | `{base-path}/contracts/{product}/steps?caller=0x…&onlyEnabled=false[&registry=0x…]` | XML rendered on chain (`application/xml`), passed through unchanged |
+| GET | `{base-path}/contracts/{product}/steps?caller=0x…&onlyEnabled=false[&registry=0x…][&sequencer=0x…]` | XML rendered on chain (`application/xml`), passed through unchanged |
+| GET | `{base-path}/contracts/{product}/steps-xml?…` | same as `/steps` with the same parameters, e.g. for links in a browser |
 | GET | `{base-path}/contracts/{product}/sequencer[?registry=0x…]` | `{"product": "0x…", "sequencer": "0x…"}` |
 | GET | `{base-path}/registries/{registry}/sequencer-of/{target}` | `{"registry": "0x…", "target": "0x…", "sequencer": "0x…"}` from `ISequencerRegistry.sequencerOf(target)` |
 | POST | `{base-path}/calldata` | `{"to", "transact", "args"}` → `{"data": "0x…"}`; reference arguments `{"evmstate:call": "…"}` are read from `to` |
 
 - **Finding the sequencer:**
-  - With `registry=0x…`, the sequencer is taken from that registry.
-  - Without it, the order is: the product's own `sequencer()`, then `sequencer.registry-address`, then
+  - With `sequencer=0x…`, that sequencer is asked directly; nothing is read from the product.
+  - With `registry=0x…`, the sequencer is taken from `registry.sequencerOf(product)`.
+  - Giving both `sequencer` and `registry` is rejected with 400 (possibly contradicting information).
+  - Without both, the order is: the product's own `sequencer()`, then `sequencer.registry-address`, then
     `sequencer.sequencer-address`, then `sequencer.factory-address`.
+- **Registry keyed by factory:** if your registry maps factories (not products) to sequencers, resolve the
+  sequencer of the factory first and pass it on. Products and factories need no changes for this:
+  ```
+  GET {base-path}/registries/{registry}/sequencer-of/{factory}          -> {"sequencer": "0xSEQ…"}
+  GET {base-path}/contracts/{product}/steps?caller=0x…&sequencer=0xSEQ…
+  ```
 - **Errors** are returned as `{"error": "…"}`: 422 with the contract's revert reason, 400 for invalid input.
 - **No signing:** the starter never signs transactions and holds no keys. The user's wallet sends `to` + `data`.
 - **Your own code:** inject `SequencerClient` (`stepsXml(product, caller, onlyEnabled)`, `sequencerOf(product)`)

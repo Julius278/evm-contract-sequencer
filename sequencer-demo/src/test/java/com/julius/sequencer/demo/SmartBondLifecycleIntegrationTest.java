@@ -126,6 +126,13 @@ class SmartBondLifecycleIntegrationTest {
 				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		assertThat(viaRegistry.replaceFirst("timestamp=\"[^\"]+\"", "")).isEqualTo(xml.replaceFirst("timestamp=\"[^\"]+\"", ""));
 
+		// registry keyed by the factory: get the sequencer of the factory, then pass it explicitly for the product
+		String factory = deployment.get("factory").asString();
+		String sequencerOfFactory = getJson("/api/registries/" + registry + "/sequencer-of/" + factory).get("sequencer").asString();
+		String viaSequencer = mvc.perform(get("/api/contracts/" + product + "/steps?sequencer=" + sequencerOfFactory))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		assertThat(viaSequencer.replaceFirst("timestamp=\"[^\"]+\"", "")).isEqualTo(xml.replaceFirst("timestamp=\"[^\"]+\"", ""));
+
 		JsonNode calldata = postJson("/api/calldata", Map.of("to", product, "transact", "initIssuancePhase()", "args", List.of()));
 		assertThat(calldata.get("data").asString()).hasSize(10); // selector only
 

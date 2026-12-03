@@ -113,7 +113,7 @@ function sequencer() external view returns (address);
 
 | Method | Path | Content |
 |---|---|---|
-| GET | `/api/contracts/{product}/steps?caller=&onlyEnabled=&registry=` | XML from `sequencer.evaluateXml`, unchanged. `onlyEnabled=true` leaves out steps the caller cannot execute right now. |
+| GET | `/api/contracts/{product}/steps?caller=&onlyEnabled=&registry=&sequencer=` | XML from `sequencer.evaluateXml`, unchanged. `sequencer=` asks that sequencer directly (e.g. obtained from a registry via the factory); `sequencer` together with `registry` is rejected (400). `onlyEnabled=true` leaves out steps the caller cannot execute right now. |
 | GET | `/api/contracts/{product}/sequencer` | sequencer of the product (optional `?registry=0x…`) |
 | GET | `/api/registries/{registry}/sequencer-of/{target}` | sequencer an `ISequencerRegistry` names for the target |
 | POST | `/api/calldata` | `{to, transact, args}` → `{data}` for the wallet; reference arguments are read from `to` |
