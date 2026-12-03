@@ -19,7 +19,8 @@ Maven: the sources are on the classpath under `solidity/`.
 
 ```js
 const { loadWorkflow, publishWorkflow } = require("evm-contract-sequencer");
-await publishWorkflow(sequencerContract, loadWorkflow("workflows/my-product-workflow.xml"));
+await publishWorkflow(sequencerContract, loadWorkflow("workflows/my-product-workflow.xml")); // one transaction
+// very large workflows: { maxStepsPerTransaction: n } splits into defineWorkflow + addSteps
 ```
 
 CLI: `npx sequencer-validate-workflow <workflow.xml>... [--abi <artifact-or-abi.json>]`
@@ -27,7 +28,7 @@ CLI: `npx sequencer-validate-workflow <workflow.xml>... [--abi <artifact-or-abi.
 ## Java (`com.julius.sequencer`)
 
 - `contracts.ContractSequencer`, `contracts.SequencerXmlRenderer`: web3j wrappers.
-- `workflow.SequencerDeployer`: deploy sequencer + renderer, publish workflow XML, bind contracts.
+- `workflow.SequencerDeployer`: deploy sequencer + renderer, publish workflow XML (one transaction), bind contracts.
 - `workflow.WorkflowXmlParser`, `workflow.WorkflowPublisher`: parse/validate and publish definitions.
 - `abi.CalldataEncoder`, `abi.EvmCall`: encode step transactions, parse `evmstate:call` notation.
 

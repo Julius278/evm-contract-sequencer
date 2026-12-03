@@ -84,6 +84,9 @@ A workflow XML maps a contract to states, roles, steps, guards and parameter sou
 </wf:workflow>
 ```
 
+The definition is published with **one transaction** (`defineWorkflow`, complete workflow; optionally split
+with `addSteps` for very large workflows).
+
 Full format: [`skills/sequencer-workflow-xml/references/workflow-format.md`](skills/sequencer-workflow-xml/references/workflow-format.md).
 Examples: [`sequencer-demo/workflows`](sequencer-demo/workflows).
 
@@ -120,7 +123,7 @@ Prerequisites: Java 21, Maven, Node.js/npm. Built with Spring Boot 4.2 and web3j
 ```bash
 mvn install                                   # all modules (the demo runs npm install itself)
 cd sequencer-demo
-npm test                                      # Hardhat: product, sequencer, XML rendering, contract sizes (36 tests)
+npm test                                      # Hardhat: product, sequencer, XML rendering, contract sizes (38 tests)
 npm run node                                  # local chain (separate terminal)
 npm run deploy:demo                           # deployment -> sequencer-demo/target/demo-deployment.json
 cd .. && SEQUENCER_IT_RPC_URL=http://127.0.0.1:8545 mvn test   # + integration tests against the chain
@@ -153,7 +156,7 @@ Current sizes:
 
 | Contract | Size |
 |---|---|
-| ContractSequencer | 17.3 KiB |
+| ContractSequencer | 16.4 KiB |
 | SequencerXmlRenderer | 13.1 KiB |
 | SmartBond | 14.6 KiB |
 | Factory | 2.1 KiB |

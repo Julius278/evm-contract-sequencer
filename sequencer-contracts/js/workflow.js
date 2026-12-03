@@ -1,6 +1,6 @@
 // Workflow XML tooling of the npm package "evm-contract-sequencer":
 //   loadWorkflow(file)                 parses and validates a workflow definition (same rules as the Java WorkflowXmlParser)
-//   publishWorkflow(sequencer, wf)     writes it to a ContractSequencer (ethers v6 contract with owner signer)
+//   publishWorkflow(sequencer, wf)     writes it to a ContractSequencer in one transaction (ethers v6 contract with owner signer)
 // The definitions are deployment data: after publishing, the sequencer contract is the only source of the workflow.
 const fs = require("fs");
 const { XMLParser } = require("fast-xml-parser");
@@ -143,21 +143,40 @@ function parseWorkflow(xml) {
   };
 }
 
-async function publishWorkflow(sequencer, wf) {
-  await (await sequencer.defineWorkflow(wf.id, wf.name, wf.stateSelector, wf.stateCall, wf.states.map((s) => s.name), wf.finalStateMask)).wait();
-  for (const role of wf.roles) {
-    await (await sequencer.addRole(wf.id, role.name, role.condition)).wait();
-  }
-  for (let i = 0; i < wf.steps.length; i++) {
-    const s = wf.steps[i];
-    await (await sequencer.addStep(wf.id, s.id, s.label, s.transact, s.fromStateMask, s.toState, s.roleMask, s.optional)).wait();
-    for (const param of s.params) {
-      await (await sequencer.addParam(wf.id, i, param)).wait();
-    }
-    for (const guard of s.guards) {
-      await (await sequencer.addGuard(wf.id, i, guard)).wait();
-    }
-  }
+/** The workflow as IContractSequencer.WorkflowInput (all roles and steps). */
+function toWorkflowInput(wf, steps = wf.steps) {
+  return {
+    id: wf.id,
+    name: wf.name,
+    stateSelector: wf.stateSelector,
+    stateCall: wf.stateCall,
+    stateNames: wf.states.map((s) => s.name),
+    finalStateMask: wf.finalStateMask,
+    roles: wf.roles.map((r) => ({ name: r.name, condition: r.condition })),
+    steps: steps.map(toStepInput)
+  };
 }
 
-module.exports = { loadWorkflow, parseWorkflow, publishWorkflow, parseCall, ArgKind, Op, OperandKind, SourceKind };
+function toStepInput(s) {
+  return {
+    id: s.id, label: s.label, transact: s.transact, fromStateMask: s.fromStateMask, toState: s.toState,
+    roleMask: s.roleMask, optional: s.optional, params: s.params, guards: s.guards
+  };
+}
+
+/**
+ * Writes the workflow to the sequencer: one defineWorkflow transaction with all states, roles, steps,
+ * parameters and guards. For definitions too large for one block, set maxStepsPerTransaction: the first
+ * transaction then carries the first steps, the rest is appended with addSteps.
+ * @returns the transaction receipts
+ */
+async function publishWorkflow(sequencer, wf, { maxStepsPerTransaction = Infinity } = {}) {
+  const chunk = Math.max(1, Math.min(maxStepsPerTransaction, wf.steps.length || 1));
+  const receipts = [await (await sequencer.defineWorkflow(toWorkflowInput(wf, wf.steps.slice(0, chunk)))).wait()];
+  for (let i = chunk; i < wf.steps.length; i += chunk) {
+    receipts.push(await (await sequencer.addSteps(wf.id, wf.steps.slice(i, i + chunk).map(toStepInput))).wait());
+  }
+  return receipts;
+}
+
+module.exports = { loadWorkflow, parseWorkflow, publishWorkflow, toWorkflowInput, parseCall, ArgKind, Op, OperandKind, SourceKind };

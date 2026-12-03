@@ -65,8 +65,44 @@ describe("ContractSequencer", function () {
     it("only the owner can change definitions and bindings", async function () {
       const system = await loadFixture(deploySystem);
       const s = system.sequencer.connect(system.outsider);
-      await expect(s.defineWorkflow("x", "x", "0x12345678", "x()(uint8)", ["A"], 0)).to.be.revertedWith("Only owner");
+      await expect(s.defineWorkflow({ id: "x", name: "x", stateSelector: "0x12345678", stateCall: "x()(uint8)",
+        stateNames: ["A"], finalStateMask: 0, roles: [], steps: [] })).to.be.revertedWith("Only owner");
+      await expect(s.addSteps("smart-bond", [])).to.be.revertedWith("Only owner");
       await expect(s.bindContract(system.outsider.address, "smart-bond")).to.be.revertedWith("Only owner");
+    });
+
+    it("publishes a complete workflow in a single transaction", async function () {
+      const system = await loadFixture(deploySystem);
+      const { bond } = await createBond(system);
+      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      await v2.setXmlRenderer(await system.xmlRenderer.getAddress());
+      const before = await ethers.provider.getTransactionCount(system.operator.address);
+      const receipts = await publishWorkflow(v2, system.workflow);
+      expect(receipts.length).to.equal(1);
+      expect(await ethers.provider.getTransactionCount(system.operator.address)).to.equal(before + 1);
+      console.log(`      gas for the smart-bond workflow (4 roles, 11 steps): ${receipts[0].gasUsed}`);
+
+      await v2.bindCodehash(await system.factory.productCodehash(), "smart-bond");
+      const caller = system.issuer.address;
+      const strip = (xml) => xml.replace(/sequencer="0x[0-9a-f]{40}"/, "");
+      expect(strip(await v2["evaluateXml(address,address)"](await bond.getAddress(), caller)))
+        .to.equal(strip(await system.sequencer["evaluateXml(address,address)"](await bond.getAddress(), caller)));
+    });
+
+    it("can split large workflows into defineWorkflow + addSteps with the same result", async function () {
+      const system = await loadFixture(deploySystem);
+      const { bond } = await createBond(system);
+      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      await v2.setXmlRenderer(await system.xmlRenderer.getAddress());
+      const receipts = await publishWorkflow(v2, system.workflow, { maxStepsPerTransaction: 4 });
+      expect(receipts.length).to.equal(3); // 11 steps: 4 + 4 + 3
+      await v2.bindCodehash(await system.factory.productCodehash(), "smart-bond");
+      const d = await v2.describe(await bond.getAddress());
+      expect(d.stepIds).to.deep.equal(system.workflow.steps.map((s) => s.id));
+      const strip = (xml) => xml.replace(/sequencer="0x[0-9a-f]{40}"/, "");
+      expect(strip(await v2["evaluateXml(address,address)"](await bond.getAddress(), system.issuer.address)))
+        .to.equal(strip(await system.sequencer["evaluateXml(address,address)"](await bond.getAddress(), system.issuer.address)));
+      await expect(v2.addSteps("unknown", [])).to.be.revertedWith("Unknown workflow");
     });
 
     it("describes the bound workflow (states for a lifecycle view) without product knowledge", async function () {
