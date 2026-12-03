@@ -5,9 +5,10 @@ import java.nio.file.Path;
 
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.julius.sequencer.client.ChainException;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Demo deployment written by npm run deploy:demo (contract addresses and demo products). */
 @Component

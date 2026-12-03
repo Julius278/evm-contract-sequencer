@@ -17,10 +17,11 @@ import org.web3j.protocol.http.HttpService;
 import org.web3j.tx.RawTransactionManager;
 import org.web3j.tx.response.PollingTransactionReceiptProcessor;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.julius.sequencer.autoconfigure.SequencerProperties;
 import com.julius.sequencer.client.ChainException;
 import com.julius.sequencer.client.TransactionEncoder;
+
+import tools.jackson.databind.JsonNode;
 
 /**
  * Demo on a local development chain (Hardhat). Stands in for the user's wallet: signs transactions

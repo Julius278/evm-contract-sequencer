@@ -14,9 +14,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.julius.sequencer.client.ChainException;
 import com.julius.sequencer.web.SequencerApiExceptionHandler;
+
+import tools.jackson.databind.JsonNode;
 
 /** Local development chain only (sequencer.demo.enabled=true). */
 @RestController
@@ -58,7 +59,7 @@ public class DemoController {
 
 	@ExceptionHandler(ChainException.class)
 	public ResponseEntity<Map<String, String>> chain(ChainException e) {
-		return SequencerApiExceptionHandler.error(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage());
+		return SequencerApiExceptionHandler.error(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
 	}
 
 	@ExceptionHandler(IllegalArgumentException.class)

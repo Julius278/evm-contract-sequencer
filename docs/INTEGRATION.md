@@ -171,6 +171,7 @@ Publishing a new version of a workflow with the same `id` replaces it. The bindi
 </dependency>
 ```
 
+Requirements: Java 21, Spring Boot 4.x (Spring Framework 7). web3j 6 comes with the dependency.
 That is all: the auto-configuration registers the endpoints. Configuration (`application.yml`):
 
 ```yaml
