@@ -386,6 +386,7 @@ decides which steps, guards and API URLs all frontends see, so keep the key in a
 ## Notes
 
 - `evaluateXml` runs as `eth_call`, so it costs no gas. It is still subject to the node's gas cap for
-  `eth_call` (about 2 M gas for the demo workflow). `onlyEnabled=true` reduces it.
+  `eth_call` (about 1.3 to 1.6 M gas for the demo workflow, most of it for the reads on the product;
+  geth's default cap is 50 M). `onlyEnabled=true` reduces it.
 - Contract sizes are checked against EIP-170. The sequencer and the renderer are separate contracts and can be replaced
   independently (`setXmlRenderer`, `setSequencer` in your factory).
