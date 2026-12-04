@@ -1,0 +1,83 @@
+@startuml sequencer-flow
+' Sequence diagram of the evm-contract-sequencer: setup, asking for the steps, executing a step.
+' Render: java -jar plantuml.jar -tpng -o ../images docs/diagrams/sequencer-flow.puml (docs/images/sequencer-flow.png)
+
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam sequence {
+  ParticipantBorderColor #555555
+  ParticipantBackgroundColor #F5F7FA
+  ActorBorderColor #555555
+  LifeLineBorderColor #999999
+  GroupBorderColor #999999
+}
+
+actor "Owner\n(multisig)" as Owner
+actor User
+participant "Frontend\n(generic)" as FE
+participant "Wallet" as W
+participant "Backend\n(spring-boot-starter)" as BE
+participant "SequencerRegistry\n(optional)" as REG
+participant "ContractSequencer" as SEQ
+participant "SequencerXmlRenderer" as REN
+participant "Product\n(e.g. bond)" as P
+participant "Callee\n(e.g. payment contract)" as C
+
+== Setup (once per workflow) ==
+Owner -> SEQ : defineWorkflow(workflow XML → WorkflowInput)\n(usually one transaction)
+Owner -> SEQ : bindCodehash(productCodehash, "smart-bond")\nor bindContract(product, …)
+note right of SEQ : the workflow is stored on chain;\nproducts stay unchanged
+
+== Ask: what can this user do now? ==
+User -> FE : open product
+FE -> BE : GET /api/contracts/{product}/steps?caller={user}
+alt explicit ?sequencer=…
+  note over BE : use the given sequencer
+else product names its sequencer (ISequencerReference)
+  BE -> P : sequencer()
+else registry
+  BE -> REG : sequencerOf(product)
+else
+  note over BE : configured sequencer-address
+end
+BE -> SEQ : eth_call evaluateXml(product, caller[, onlyEnabled])
+activate SEQ
+SEQ -> REN : render(sequencer, product, caller, onlyEnabled)
+activate REN
+REN -> SEQ : describe(product), evaluate(product, caller)
+SEQ -> P : staticcall state, e.g. processState()
+SEQ -> P : staticcall roles, guards, suggested values\n(issuer(), nextPaymentDate(), …)
+opt step with evmstate:callee
+  SEQ -> P : staticcall paymentContract() → callee address
+  SEQ -> P : staticcall currentTransferId() (argument read)
+  SEQ -> C : staticcall paymentStatus(id) (on="callee")
+end
+SEQ --> REN : SequencerResult (state, status, next step, all steps)
+REN --> SEQ : XML (seq:sequencerResult)
+deactivate REN
+SEQ --> BE : XML
+deactivate SEQ
+BE --> FE : XML, passed through unchanged
+FE -> User : lifecycle, status, next step,\nsteps with inputs, guards and optional API
+
+== Execute a step ==
+User -> FE : choose step, enter inputs
+opt step offers seq:api
+  FE -> BE : method + url of seq:api with its parameters\n(e.g. onboarding request)
+end
+FE -> BE : encode calldata (to = seq:step/@callee,\ntransact, arguments)
+note right of BE : /api/calldata is off by default:\nown endpoint (TransactionEncoder)\nor encoding in the frontend
+BE -> P : read references, e.g. securityData()\n(product terms never travel as text)
+BE --> FE : {to, data}
+FE -> W : sign and send {to, data}
+alt step on the product
+  W -> P : transaction, e.g. confirmTrade(…)
+else step with evmstate:callee
+  W -> C : transaction, e.g. approvePayment(id)
+  C -> P : callback, e.g. on settlement
+end
+P -> P : state changes
+FE -> BE : ask again (next step)
+@enduml
