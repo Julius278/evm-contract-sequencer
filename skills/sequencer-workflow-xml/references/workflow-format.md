@@ -69,7 +69,7 @@ Attributes as for conditions (below) plus `name` and optional `description`.
 | `roles` | no | role names, space separated; any of them suffices; omitted = anybody |
 | `optional` | no | `true`: listed and executable, but never proposed as next step |
 | `transact` | yes | canonical signature of the function to send, e.g. `confirmTrade(address,string,int256,int256,string)` |
-| `evmstate:target` | no | the step is sent to **another contract**: a view on the product without inputs that returns its address, e.g. `paymentContract()(address)`. Omitted = the product. See "Steps on another contract". |
+| `evmstate:callee` | no | the step is sent to **another contract**: a view on the product without inputs that returns its address, e.g. `paymentContract()(address)`. Omitted = the product. See "Steps on another contract". |
 
 Children: `wf:param` (exactly one per input of `transact`, same order and types), `wf:guard` (0..n),
 `wf:api` (0..1).
@@ -84,7 +84,7 @@ roles is satisfied.
 | Attribute | Required | Meaning |
 |---|---|---|
 | `evmstate:call` | yes | view on the product returning **one 32-byte value**: `uint*`, `int*` (compared as unsigned), `bool`, `address`, `bytes32` |
-| `on` | no (default `product`) | guards only: `target` = read on the step's target contract (`evmstate:target` of the step) |
+| `on` | no (default `product`) | guards only: `callee` = read on the step's callee (`evmstate:callee` of the step) |
 | `arg` | if the view has one input | at most one input: `$caller`, `$self` (the product address), a number, or the `evmstate:call` of a view on the product **without inputs** returning one 32-byte value, whose result is passed (e.g. `arg="currentTransferId()(uint256)"`) |
 | `op` | no (default `eq`) | `eq`, `neq`, `gt`, `gte`, `lt`, `lte` (unsigned 256-bit comparison) |
 | `value` | no (default `true`) | number (decimal or `0x` hex), `true`, `false`, an address, `$caller` (the account asking), `$now` (block timestamp) |
@@ -97,7 +97,7 @@ roles is satisfied.
 | `name` | yes | input name |
 | `description` | recommended | what to enter (units, sign conventions); text content in the result |
 | `evmstate:call` | no | read on the product that suggests the value; must return exactly `type` (any single ABI value, also `string`) |
-| `on` | no (default `product`) | `target` = the read runs on the step's target contract (needs `evmstate:call`) |
+| `on` | no (default `product`) | `callee` = the read runs on the step's callee (needs `evmstate:call`) |
 | `arg` | if the read has one input | as for conditions: `$caller`, `$self`, a number or an argument-free view on the product |
 | `value` | no | constant suggested value (ABI-encoded with `type` at publication); `$self` = the product address (type `address`), e.g. the callback the other contract calls back |
 | `required` | no | `true`: the client must provide a value. Relevant for API parameters; transaction parameters are always required (and rendered with `required="true"`). |
@@ -125,7 +125,7 @@ system. The frontend shows and calls it; the sequencer only describes it.
 </wf:api>
 ```
 
-## Steps on another contract (`evmstate:target`)
+## Steps on another contract (`evmstate:callee`)
 
 Some products depend on other contracts, e.g. a bond whose payment leg runs on an external payment
 contract (delivery versus payment). Such steps belong to the product's workflow but are **sent to the
@@ -133,21 +133,23 @@ other contract**:
 
 ```xml
 <wf:step id="approvePayment" label="Approve the payment" from="Undelivered" to="Undelivered"
-         roles="buyer" transact="approvePayment(uint256)" evmstate:target="paymentContract()(address)">
+         roles="buyer" transact="approvePayment(uint256)" evmstate:callee="paymentContract()(address)">
     <wf:param type="uint256" name="id" evmstate:call="currentTransferId()(uint256)"/>        <!-- read on the product -->
-    <wf:guard on="target" evmstate:call="paymentStatus(uint256)(uint8)" arg="currentTransferId()(uint256)"
+    <wf:guard on="callee" evmstate:call="paymentStatus(uint256)(uint8)" arg="currentTransferId()(uint256)"
               op="eq" value="2" description="Payment ready"/>                               <!-- read on the payment contract -->
 </wf:step>
 ```
 
-- The sequencer reads the address with `evmstate:target` on the product. The result carries it as
-  `target="0x…"`; clients send the transaction there. If it cannot be read (revert, `address(0)` or
-  an address without code), the step is not enabled and `target=""`.
-- Reads are on the product unless `on="target"`. Roles are always read on the product.
+- The name is `callee`, not `target`: ERC-8100 already defines `evmstate:target` (the attribute a read value
+  is written to), and in the sequencer result `target` is the product.
+- The sequencer reads the address with `evmstate:callee` on the product. The result carries it as
+  `callee="0x…"`; clients send the transaction there. If it cannot be read (revert, `address(0)` or
+  an address without code), the step is not enabled and `callee=""`.
+- Reads are on the product unless `on="callee"`. Roles are always read on the product.
 - An argument may be a read on the product (`arg="currentTransferId()(uint256)"`), so a view of the
   other contract can be asked about this product (e.g. the status of its current payment). Only one
   argument per read; a view such as `stateOf(address callback, uint256 id)` with two inputs is not supported.
-- The other contract's state is not the workflow state: model its progress with guards (`on="target"`)
+- The other contract's state is not the workflow state: model its progress with guards (`on="callee"`)
   in the product's states. Steps done by an operator or oracle (e.g. settlement) get no step; while they
   are pending, no step is enabled and the status is `WAITING_FOR_CONDITION`.
 
@@ -160,7 +162,7 @@ other contract**:
 - Params: types and order equal the inputs of `transact`; a read's return type equals the param type;
   `reference="true"` needs an argument-free `evmstate:call`.
 - `wf:api`: method from the list above, non-empty `url`, placeholders only `{target}`, `{caller}` or API parameter names.
-- `evmstate:target`: a view without inputs returning `address`. `on="target"` needs `evmstate:target` on its step and
+- `evmstate:callee`: a view without inputs returning `address`. `on="callee"` needs `evmstate:callee` on its step and
   is not allowed on roles; on parameters it needs an `evmstate:call`.
 - Argument reads (`arg="view()(type)"`): no inputs, one 32-byte return type. `value="$self"` needs type `address`.
 
@@ -177,9 +179,9 @@ other contract**:
     <seq:nextStep ref="activate" transact="activate(uint256)"/>
     <seq:steps>
         <seq:step id="activate" label="Activate" transact="activate(uint256)" to="Active" enabled="true" next="true" optional="false"
-                  target="0x…">   <!-- contract to send the transaction to; with evmstate:target also evmstate:target="…" -->
+                  callee="0x…">   <!-- contract to send the transaction to; with evmstate:callee also evmstate:callee="…" -->
             <seq:param type="uint256" name="limit" required="true">Upper limit in token units</seq:param>
-            <!-- reads on the step target carry on="target" (params and guards) -->
+            <!-- reads on the step callee carry on="callee" (params and guards) -->
             <seq:roles checked="true" satisfied="true"><seq:role>owner</seq:role></seq:roles>
             <seq:guard evmstate:call="configured()(bool)" op="eq" value="true" actual="true" satisfied="true">Product is configured</seq:guard>
             <!-- optional: <seq:api method="POST" url="…{target}…" description="…"><seq:param …/></seq:api> -->

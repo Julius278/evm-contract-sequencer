@@ -24,7 +24,7 @@ import "./ISequencerXmlRenderer.sol";
  */
 contract SequencerXmlRenderer is ISequencerXmlRenderer {
 
-    string public constant VERSION = "1.5.0";
+    string public constant VERSION = "1.6.0";
 
     bytes16 private constant HEX = "0123456789abcdef";
 
@@ -141,12 +141,12 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
         _add(b, _bool(isNext));
         _add(b, '" optional="');
         _add(b, _bool(s.optional));
-        // contract to send the transaction to: the product, or the contract read with evmstate:target
-        _add(b, '" target="');
-        if (s.target != address(0)) _add(b, _addr(s.target));
-        if (bytes(s.targetCall).length > 0) {
-            _add(b, '" evmstate:target="');
-            _esc(b, s.targetCall);
+        // contract to send the transaction to: the product, or the contract read with evmstate:callee
+        _add(b, '" callee="');
+        if (s.callee != address(0)) _add(b, _addr(s.callee));
+        if (bytes(s.calleeCall).length > 0) {
+            _add(b, '" evmstate:callee="');
+            _esc(b, s.calleeCall);
         }
         _add(b, '">\n');
         for (uint256 i = 0; i < s.params.length; i++) {
@@ -211,7 +211,7 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
             _add(b, ' evmstate:call="');
             _esc(b, p.source);
             _add(b, '"');
-            if (p.onTarget) _add(b, ' on="target"');
+            if (p.onCallee) _add(b, ' on="callee"');
         }
         if (p.byReference) _add(b, ' reference="true"');
         if (p.required) _add(b, ' required="true"');
@@ -234,7 +234,7 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
         string memory expected = _format(g.expected, kind);
         _add(b, '            <seq:guard evmstate:call="');
         _esc(b, g.call);
-        if (g.onTarget) _add(b, '" on="target');
+        if (g.onCallee) _add(b, '" on="callee');
         _add(b, '" op="');
         _add(b, _op(g.op));
         _add(b, '" value="');

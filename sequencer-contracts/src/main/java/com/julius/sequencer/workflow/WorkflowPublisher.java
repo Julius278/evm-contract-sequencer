@@ -230,8 +230,8 @@ public class WorkflowPublisher {
 				BigInteger.valueOf(wf.stateIndex(step.to())), wf.roleMask(step), step.optional(),
 				step.params().stream().map(WorkflowPublisher::toContract).toList(),
 				step.guards().stream().map(WorkflowPublisher::toContract).toList(), apiInput,
-				step.targetCall() != null ? EvmCall.parse(step.targetCall()).selector() : new byte[4],
-				step.targetCall() != null ? step.targetCall() : "");
+				step.calleeCall() != null ? EvmCall.parse(step.calleeCall()).selector() : new byte[4],
+				step.calleeCall() != null ? step.calleeCall() : "");
 	}
 
 	/** null = no API endpoint (empty method). */
@@ -264,7 +264,7 @@ public class WorkflowPublisher {
 	static ContractSequencer.Condition toContract(Condition c) {
 		return new ContractSequencer.Condition(EvmCall.parse(c.call()).selector(),
 				BigInteger.valueOf(c.argKind().ordinal()), c.arg(), BigInteger.valueOf(c.op().ordinal()),
-				BigInteger.valueOf(c.operandKind().ordinal()), c.operand(), c.call(), c.description(), c.onTarget());
+				BigInteger.valueOf(c.operandKind().ordinal()), c.operand(), c.call(), c.description(), c.onCallee());
 	}
 
 	static ContractSequencer.Param toContract(Param p) {
@@ -276,6 +276,6 @@ public class WorkflowPublisher {
 				: new byte[0];
 		return new ContractSequencer.Param(p.type(), p.name(), p.description(), BigInteger.valueOf(kind.ordinal()), selector,
 				BigInteger.valueOf(p.argKind().ordinal()), p.arg(), p.call() != null ? p.call() : "", constant, p.byReference(),
-				p.required(), p.onTarget());
+				p.required(), p.onCallee());
 	}
 }

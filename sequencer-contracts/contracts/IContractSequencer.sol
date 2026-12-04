@@ -37,7 +37,7 @@ interface IContractSequencer {
         uint256 operand;          // used when operandKind == Constant
         string call;              // evmstate:call notation, informational
         string description;
-        bool onTarget;            // read on the step's target contract instead of the product
+        bool onCallee;            // read on the step's callee (contract the step is sent to) instead of the product
     }
 
     struct Param {
@@ -52,7 +52,7 @@ interface IContractSequencer {
         bytes constantValue;      // SourceKind.Constant: ABI-encoded value
         bool byReference;         // SourceKind.Read: only the reference (call) is returned, never the value
         bool required;            // the client must provide a value (transaction parameters always are)
-        bool onTarget;            // SourceKind.Read on the step's target contract instead of the product
+        bool onCallee;            // SourceKind.Read on the step's callee instead of the product
     }
 
     /// @notice Role of a workflow definition: a condition on the caller.
@@ -82,8 +82,8 @@ interface IContractSequencer {
         Param[] params;
         Condition[] guards;
         ApiInput api;             // optional API endpoint (method empty = none)
-        bytes4 targetSelector;    // view on the product returning the contract the step is sent to; 0 = the product
-        string targetCall;        // evmstate:call notation of that view, e.g. "paymentContract()(address)"
+        bytes4 calleeSelector;    // view on the product returning the contract the step is sent to; 0 = the product
+        string calleeCall;        // evmstate:call notation of that view, e.g. "paymentContract()(address)"
     }
 
     /// @notice Complete workflow definition, written with a single defineWorkflow transaction.
@@ -107,7 +107,7 @@ interface IContractSequencer {
         uint8 operandKind;
         uint256 expected;
         bool satisfied;
-        bool onTarget;
+        bool onCallee;
     }
 
     struct ParamResult {
@@ -119,7 +119,7 @@ interface IContractSequencer {
         bool hasValue;
         bytes value;              // ABI-encoded suggested value (decode with paramType)
         bool required;
-        bool onTarget;            // source is read on the step's target (also for references)
+        bool onCallee;            // source is read on the step's callee (also for references)
     }
 
     struct ApiResult {
@@ -145,10 +145,10 @@ interface IContractSequencer {
         bool enabled;
         GuardResult[] guards;
         ApiResult api;
-        address target;           // contract to send the transaction to (the product unless targetCall is set);
-                                  // address(0) if targetCall could not be read or returns an address without
+        address callee;           // contract to send the transaction to (the product unless calleeCall is set);
+                                  // address(0) if calleeCall could not be read or returns an address without
                                   // code (the step is then not enabled)
-        string targetCall;
+        string calleeCall;
     }
 
     struct SequencerResult {

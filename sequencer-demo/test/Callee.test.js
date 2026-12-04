@@ -24,28 +24,28 @@ async function deployDvp() {
 const decode = (p) => ethers.AbiCoder.defaultAbiCoder().decode([p.paramType], p.value)[0];
 const nextId = (r) => (r.hasNextStep ? r.steps[Number(r.nextStep)].id : null);
 
-/** What a generic client does: send the next step to its target with the suggested values plus user inputs. */
+/** What a generic client does: send the next step to its callee with the suggested values plus user inputs. */
 async function sendNext(sequencer, product, signer, inputs = {}) {
   const r = await sequencer.evaluate(await product.getAddress(), signer.address);
   expect(r.hasNextStep, "next step").to.equal(true);
   const s = r.steps[Number(r.nextStep)];
   const fn = ethers.FunctionFragment.from(s.transact);
   const args = s.params.map((p) => (p.hasValue ? decode(p) : inputs[p.name]));
-  await (await signer.sendTransaction({ to: s.target, data: new ethers.Interface([fn]).encodeFunctionData(fn, args) })).wait();
+  await (await signer.sendTransaction({ to: s.callee, data: new ethers.Interface([fn]).encodeFunctionData(fn, args) })).wait();
   return s;
 }
 
-describe("Step target (evmstate:target): steps on a second contract, e.g. an external payment contract", function () {
+describe("Step callee (evmstate:callee): steps on a second contract, e.g. an external payment contract", function () {
   it("sends payment steps to the payment contract read from the product and reads guards there", async function () {
     const { sequencer, issuer, buyer, payment, bond, operator } = await loadFixture(deployDvp);
     const bondAddress = await bond.getAddress();
     const paymentAddress = await payment.getAddress();
 
-    // 1. asset leg on the bond (no evmstate:target: the step target is the product)
+    // 1. asset leg on the bond (no evmstate:callee: the step callee is the product)
     let r = await sequencer.evaluate(bondAddress, buyer.address);
     expect(nextId(r)).to.equal("inceptAssetTransfer");
-    expect(r.steps[0].target).to.equal(bondAddress);
-    expect(r.steps[0].targetCall).to.equal("");
+    expect(r.steps[0].callee).to.equal(bondAddress);
+    expect(r.steps[0].calleeCall).to.equal("");
     let s = await sendNext(sequencer, bond, buyer, { transaction: "0x1234" });
     expect(s.id).to.equal("inceptAssetTransfer");
 
@@ -53,12 +53,12 @@ describe("Step target (evmstate:target): steps on a second contract, e.g. an ext
     r = await sequencer.evaluate(bondAddress, issuer.address);
     expect(nextId(r)).to.equal("inceptPaymentTransfer");
     const incept = r.steps.find((x) => x.id === "inceptPaymentTransfer");
-    expect(incept.target).to.equal(paymentAddress);
-    expect(incept.targetCall).to.equal("paymentContract()(address)");
+    expect(incept.callee).to.equal(paymentAddress);
+    expect(incept.calleeCall).to.equal("paymentContract()(address)");
     const id = await bond.currentTransferId();
-    // guard on the target with an argument read on the product: paymentStatus(currentTransferId())
+    // guard on the callee with an argument read on the product: paymentStatus(currentTransferId())
     const statusGuard = incept.guards.find((g) => g.call === "paymentStatus(uint256)(uint8)");
-    expect(statusGuard.onTarget).to.equal(true);
+    expect(statusGuard.onCallee).to.equal(true);
     expect(statusGuard.readable).to.equal(true);
     expect(statusGuard.actual).to.equal(Payment.Unknown);
     // suggested values: reads on the product and the product address ($self)
@@ -80,7 +80,7 @@ describe("Step target (evmstate:target): steps on a second contract, e.g. an ext
     expect(r.status).to.equal(1n); // WaitingForOtherParty: the buyer has to approve
     s = await sendNext(sequencer, bond, buyer);
     expect(s.id).to.equal("approvePayment");
-    expect(s.target).to.equal(paymentAddress);
+    expect(s.callee).to.equal(paymentAddress);
     expect(await payment.isApproved(id)).to.equal(true);
     r = await sequencer.evaluate(bondAddress, buyer.address);
     expect(r.hasNextStep).to.equal(false);
@@ -92,47 +92,47 @@ describe("Step target (evmstate:target): steps on a second contract, e.g. an ext
     expect(r.status).to.equal(3n);
   });
 
-  it("renders target, evmstate:target and on=\"target\" in the XML", async function () {
+  it("renders callee, evmstate:callee and on=\"callee\" in the XML", async function () {
     const { sequencer, issuer, buyer, payment, bond } = await loadFixture(deployDvp);
     await bond.connect(buyer).inceptTransfer(await bond.currentTransferId(), "0x12");
     const lower = (a) => a.toLowerCase();
     const xml = await sequencer["evaluateXml(address,address)"](await bond.getAddress(), issuer.address);
-    expect(xml).to.include(`<seq:step id="inceptPaymentTransfer" label="Incept the payment" transact="inceptTransfer(uint256,int256,address,address,bytes,address)" to="Undelivered" enabled="true" next="true" optional="false" target="${lower(await payment.getAddress())}" evmstate:target="paymentContract()(address)">`);
-    expect(xml).to.include(`<seq:step id="inceptAssetTransfer" label="Incept the delivery of the bond" transact="inceptTransfer(uint256,bytes)" to="Undelivered" enabled="false" next="false" optional="false" target="${lower(await bond.getAddress())}">`);
-    expect(xml).to.include('<seq:guard evmstate:call="paymentStatus(uint256)(uint8)" on="target" op="eq" value="0" actual="0" satisfied="true">');
+    expect(xml).to.include(`<seq:step id="inceptPaymentTransfer" label="Incept the payment" transact="inceptTransfer(uint256,int256,address,address,bytes,address)" to="Undelivered" enabled="true" next="true" optional="false" callee="${lower(await payment.getAddress())}" evmstate:callee="paymentContract()(address)">`);
+    expect(xml).to.include(`<seq:step id="inceptAssetTransfer" label="Incept the delivery of the bond" transact="inceptTransfer(uint256,bytes)" to="Undelivered" enabled="false" next="false" optional="false" callee="${lower(await bond.getAddress())}">`);
+    expect(xml).to.include('<seq:guard evmstate:call="paymentStatus(uint256)(uint8)" on="callee" op="eq" value="0" actual="0" satisfied="true">');
     expect(xml).to.include(`<seq:param type="address" name="callback" required="true" value="${lower(await bond.getAddress())}"/>`);
   });
 
-  it("does not enable a step whose target cannot be read", async function () {
+  it("does not enable a step whose callee cannot be read", async function () {
     const { sequencer, issuer, buyer, bond } = await loadFixture(deployDvp);
     await bond.connect(buyer).inceptTransfer(await bond.currentTransferId(), "0x12");
     await bond.setPaymentContract(ethers.ZeroAddress);
     const r = await sequencer.evaluate(await bond.getAddress(), issuer.address);
     const incept = r.steps.find((x) => x.id === "inceptPaymentTransfer");
-    expect(incept.target).to.equal(ethers.ZeroAddress);
+    expect(incept.callee).to.equal(ethers.ZeroAddress);
     expect(incept.enabled).to.equal(false);
-    expect(incept.guards.find((g) => g.onTarget).readable).to.equal(false);
+    expect(incept.guards.find((g) => g.onCallee).readable).to.equal(false);
     expect(r.hasNextStep).to.equal(false);
     const xml = await sequencer["evaluateXml(address,address)"](await bond.getAddress(), issuer.address);
-    expect(xml).to.include('target="" evmstate:target="paymentContract()(address)"');
+    expect(xml).to.include('callee="" evmstate:callee="paymentContract()(address)"');
   });
 
-  it("treats a target without code like an unreadable target", async function () {
+  it("treats a callee without code like an unreadable callee", async function () {
     const { sequencer, issuer, buyer, outsider, bond } = await loadFixture(deployDvp);
     await bond.connect(buyer).inceptTransfer(await bond.currentTransferId(), "0x12");
     // an externally owned account would accept the transaction as a no-op and the step would be proposed forever
     await bond.setPaymentContract(outsider.address);
     const r = await sequencer.evaluate(await bond.getAddress(), issuer.address);
     const incept = r.steps.find((x) => x.id === "inceptPaymentTransfer");
-    expect(incept.target).to.equal(ethers.ZeroAddress);
+    expect(incept.callee).to.equal(ethers.ZeroAddress);
     expect(incept.enabled).to.equal(false);
     expect(r.hasNextStep).to.equal(false);
   });
 
-  it("does not wait for the other party on a step without readable target", async function () {
+  it("does not wait for the other party on a step without readable callee", async function () {
     const { sequencer, issuer, buyer, bond } = await loadFixture(deployDvp);
     // approvePayment without guards: only the role decides, the buyer could approve at once
-    const xml = require("fs").readFileSync(WORKFLOW, "utf8").replace(/<wf:guard on="target" [^>]*\n[^>]*description="(Payment ready|Not approved yet)"\/>/g, "");
+    const xml = require("fs").readFileSync(WORKFLOW, "utf8").replace(/<wf:guard on="callee" [^>]*\n[^>]*description="(Payment ready|Not approved yet)"\/>/g, "");
     const wf = parseWorkflow(xml);
     expect(wf.steps.find((s) => s.id === "approvePayment").guards).to.have.length(0);
     await publishWorkflow(sequencer, wf);
@@ -147,24 +147,24 @@ describe("Step target (evmstate:target): steps on a second contract, e.g. an ext
     expect(r.status).to.equal(2n); // WaitingForCondition: the buyer cannot approve either
   });
 
-  it("rejects on=\"target\" for steps without target on chain (defineWorkflow, addSteps, setStepApi)", async function () {
+  it("rejects on=\"callee\" for steps without callee on chain (defineWorkflow, addSteps, setStepApi)", async function () {
     const { sequencer } = await loadFixture(deployDvp);
     const wf = loadWorkflow(WORKFLOW);
     const [asset, payment] = wf.steps;
-    const onTarget = { ...payment.guards[1] };
-    expect(onTarget.onTarget).to.equal(true);
-    const targetParam = { ...asset.params[0], onTarget: true };
-    const api = { method: "POST", url: "/x", description: "", params: [targetParam] };
+    const onCallee = { ...payment.guards[1] };
+    expect(onCallee.onCallee).to.equal(true);
+    const calleeParam = { ...asset.params[0], onCallee: true };
+    const api = { method: "POST", url: "/x", description: "", params: [calleeParam] };
 
     // the parsers check complete workflows; an api edited on its own is only checked by the contract
-    await expect(updateStepApi(sequencer, "dvp-bond", "inceptAssetTransfer", api)).to.be.rejectedWith(/would revert: onTarget without step target/);
+    await expect(updateStepApi(sequencer, "dvp-bond", "inceptAssetTransfer", api)).to.be.rejectedWith(/would revert: onCallee without step callee/);
     await expect(updateStepApi(sequencer, "dvp-bond", "approvePayment", api)).not.to.be.rejected;
-    expect((await sequencer.getStepApi("dvp-bond", "approvePayment")).params[0].onTarget).to.equal(true);
+    expect((await sequencer.getStepApi("dvp-bond", "approvePayment")).params[0].onCallee).to.equal(true);
 
     const input = (step) => toWorkflowInput(wf, [step]);
-    await expect(sequencer.defineWorkflow(input({ ...asset, guards: [onTarget] }))).to.be.revertedWith("onTarget without step target");
-    await expect(sequencer.defineWorkflow(input({ ...asset, params: [targetParam, asset.params[1]] }))).to.be.revertedWith("onTarget without step target");
-    await expect(sequencer.addSteps("dvp-bond", input({ ...asset, api }).steps)).to.be.revertedWith("onTarget without step target");
+    await expect(sequencer.defineWorkflow(input({ ...asset, guards: [onCallee] }))).to.be.revertedWith("onCallee without step callee");
+    await expect(sequencer.defineWorkflow(input({ ...asset, params: [calleeParam, asset.params[1]] }))).to.be.revertedWith("onCallee without step callee");
+    await expect(sequencer.addSteps("dvp-bond", input({ ...asset, api }).steps)).to.be.revertedWith("onCallee without step callee");
   });
 
   it("reports an estimate that fails without a revert as such (updateStepApi)", async function () {
@@ -173,7 +173,7 @@ describe("Step target (evmstate:target): steps on a second contract, e.g. an ext
       .to.be.rejectedWith(/setStepApi\(approvePayment\) could not be estimated: connect ECONNREFUSED/);
   });
 
-  it("validates workflows against the ABIs of the product and of each step target (CLI)", async function () {
+  it("validates workflows against the ABIs of the product and of each step callee (CLI)", async function () {
     const fs = require("fs");
     const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "validate-workflow-"));
     const abiFile = async (name) => {
@@ -192,40 +192,40 @@ describe("Step target (evmstate:target): steps on a second contract, e.g. an ext
       }
     };
     try {
-      expect(run(WORKFLOW, "--abi", bond, "--target-abi", payment)).to.include({ code: 0 });
-      expect(run(WORKFLOW, "--abi", bond, "--target-abi", `paymentContract()(address)=${payment}`)).to.include({ code: 0 });
-      // without --target-abi the steps on the payment contract are skipped, with a note
+      expect(run(WORKFLOW, "--abi", bond, "--callee-abi", payment)).to.include({ code: 0 });
+      expect(run(WORKFLOW, "--abi", bond, "--callee-abi", `paymentContract()(address)=${payment}`)).to.include({ code: 0 });
+      // without --callee-abi the steps on the payment contract are skipped, with a note
       const skipped = run(WORKFLOW, "--abi", bond);
       expect(skipped.code).to.equal(0);
-      expect(skipped.out).to.include("steps with evmstate:target paymentContract()(address) not checked");
-      // --target-abi alone checks the target steps (here against the wrong ABI)
-      const wrong = run(WORKFLOW, "--target-abi", bond);
+      expect(skipped.out).to.include("steps with evmstate:callee paymentContract()(address) not checked");
+      // --callee-abi alone checks the callee steps (here against the wrong ABI)
+      const wrong = run(WORKFLOW, "--callee-abi", bond);
       expect(wrong.code).to.equal(1);
       expect(wrong.out).to.include("reads and steps on the product not checked (no --abi)");
-      expect(wrong.out).to.include("step approvePayment: transact approvePayment(uint256) not in the target paymentContract()(address) ABI");
-      expect(wrong.out.match(/read paymentStatus\(uint256\)\(uint8\): function not in the target/g)).to.have.length(1);
-      // an ABI for a target that no step uses is a mistake
-      const unused = run(WORKFLOW, "--abi", bond, "--target-abi", payment, "--target-abi", `custodian()(address)=${payment}`);
+      expect(wrong.out).to.include("step approvePayment: transact approvePayment(uint256) not in the callee paymentContract()(address) ABI");
+      expect(wrong.out.match(/read paymentStatus\(uint256\)\(uint8\): function not in the callee/g)).to.have.length(1);
+      // an ABI for a callee that no step uses is a mistake
+      const unused = run(WORKFLOW, "--abi", bond, "--callee-abi", payment, "--callee-abi", `custodian()(address)=${payment}`);
       expect(unused.code).to.equal(1);
-      expect(unused.out).to.include("--target-abi custodian()(address): no step has this evmstate:target");
+      expect(unused.out).to.include("--callee-abi custodian()(address): no step has this evmstate:callee");
       expect(run(WORKFLOW, "--abi").code).to.equal(2);
     } finally {
       fs.rmSync(dir, { recursive: true });
     }
   });
 
-  it("validates step targets, on=\"target\" and argument reads", function () {
+  it("validates step callees, on=\"callee\" and argument reads", function () {
     const xml = require("fs").readFileSync(WORKFLOW, "utf8");
     expect(() => parseWorkflow(xml)).not.to.throw();
-    expect(() => parseWorkflow(xml.replace('transact="approvePayment(uint256)" evmstate:target="paymentContract()(address)"', 'transact="approvePayment(uint256)"')))
-      .to.throw(/on="target" needs evmstate:target/);
-    expect(() => parseWorkflow(xml.replace('evmstate:target="paymentContract()(address)">', 'evmstate:target="paymentContract()(uint256)">')))
+    expect(() => parseWorkflow(xml.replace('transact="approvePayment(uint256)" evmstate:callee="paymentContract()(address)"', 'transact="approvePayment(uint256)"')))
+      .to.throw(/on="callee" needs evmstate:callee/);
+    expect(() => parseWorkflow(xml.replace('evmstate:callee="paymentContract()(address)">', 'evmstate:callee="paymentContract()(uint256)">')))
       .to.throw(/must be a view without arguments returning address/);
     expect(() => parseWorkflow(xml.replaceAll('arg="currentTransferId()(uint256)"', 'arg="currentTransferId()(string)"')))
       .to.throw(/one 32-byte value/);
     expect(() => parseWorkflow(xml.replace('type="address" name="callback"', 'type="uint256" name="callback"')))
       .to.throw(/needs type address/);
-    expect(() => parseWorkflow(xml.replace('<wf:role name="buyer" evmstate:call', '<wf:role name="buyer" on="target" evmstate:call')))
+    expect(() => parseWorkflow(xml.replace('<wf:role name="buyer" evmstate:call', '<wf:role name="buyer" on="callee" evmstate:call')))
       .to.throw(/roles are read on the product/);
     // argument read of a definition read back from the chain (Java WorkflowXmlWriter): only the selector is known
     const selector = ethers.id("currentTransferId()").slice(0, 10);

@@ -32,9 +32,9 @@ await updateStepApi(sequencerContract, workflowId, stepId, api);          // rep
 const api = await sequencerContract.getStepApi(workflowId, stepId);               // current API endpoint (view)
 ```
 
-CLI: `npx sequencer-validate-workflow <workflow.xml>... [--abi <artifact-or-abi.json>] [--target-abi <artifact-or-abi.json>]`
-(`--target-abi`: ABI of the contract that steps with `evmstate:target` are sent to; with several target contracts
-once per target: `--target-abi "paymentContract()(address)=<artifact-or-abi.json>"`)
+CLI: `npx sequencer-validate-workflow <workflow.xml>... [--abi <artifact-or-abi.json>] [--callee-abi <artifact-or-abi.json>]`
+(`--callee-abi`: ABI of the contract that steps with `evmstate:callee` are sent to; with several callee contracts
+once per callee: `--callee-abi "paymentContract()(address)=<artifact-or-abi.json>"`)
 
 ## Java (`com.julius.sequencer`)
 

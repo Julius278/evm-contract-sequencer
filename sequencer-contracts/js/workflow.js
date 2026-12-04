@@ -16,7 +16,7 @@ const SourceKind = { None: 0, Constant: 1, Read: 2, Self: 3 };
 
 const ARRAYS = new Set(["wf:value", "wf:role", "wf:step", "wf:param", "wf:guard"]);
 const NO_API = { method: "", url: "", description: "", params: [] };
-/** 32-byte return types a view may have when its result is used as argument or step target. */
+/** 32-byte return types a view may have when its result is used as argument or step callee. */
 const WORD = /^(u?int\d*|bytes32|address|bool)$/;
 
 function parseCall(call) {
@@ -76,7 +76,7 @@ function parseParam(node) {
     sourceKind: SourceKind.None, selector: "0x00000000", argKind: ArgKind.None, arg: 0n, call: "", constantValue: "0x",
     byReference: node["@_reference"] === "true",
     required: node["@_required"] === "true",
-    onTarget: parseOn(node)
+    onCallee: parseOn(node)
   };
   const call = node["@_evmstate:call"];
   if (call !== undefined) {
@@ -90,8 +90,8 @@ function parseParam(node) {
     }
   } else if (param.byReference) {
     throw new Error(`Parameter ${param.name}: reference="true" needs an evmstate:call`);
-  } else if (param.onTarget) {
-    throw new Error(`Parameter ${param.name}: on="target" needs an evmstate:call`);
+  } else if (param.onCallee) {
+    throw new Error(`Parameter ${param.name}: on="callee" needs an evmstate:call`);
   } else if (node["@_value"] === "$self") {
     if (param.paramType !== "address") throw new Error(`Parameter ${param.name}: value="$self" needs type address`);
     param.sourceKind = SourceKind.Self;
@@ -118,11 +118,11 @@ function parseApi(node, stepId) {
   return { method, url, description: node["@_description"] || "", params };
 }
 
-/** on="target": read on the step's target contract (evmstate:target of the step) instead of the product. */
+/** on="callee": read on the step's callee (evmstate:callee of the step) instead of the product. */
 function parseOn(node) {
   const on = node["@_on"];
-  if (on !== undefined && on !== "product" && on !== "target") throw new Error(`on must be product or target, got ${on}`);
-  return on === "target";
+  if (on !== undefined && on !== "product" && on !== "callee") throw new Error(`on must be product or callee, got ${on}`);
+  return on === "callee";
 }
 
 function parseCondition(node) {
@@ -136,19 +136,19 @@ function parseCondition(node) {
     selector, argKind, arg, op,
     operandKind: operand.kind, operand: operand.value,
     call, description: node["@_description"] || "",
-    onTarget: parseOn(node)
+    onCallee: parseOn(node)
   };
 }
 
-/** evmstate:target of a step: view without arguments on the product returning the contract to send the step to. */
-function parseTarget(node) {
-  const targetCall = node["@_evmstate:target"];
-  if (targetCall === undefined) return { targetSelector: "0x00000000", targetCall: "" };
-  const { selector, inputs, outputs } = parseCall(targetCall);
+/** evmstate:callee of a step: view without arguments on the product returning the contract to send the step to. */
+function parseCallee(node) {
+  const calleeCall = node["@_evmstate:callee"];
+  if (calleeCall === undefined) return { calleeSelector: "0x00000000", calleeCall: "" };
+  const { selector, inputs, outputs } = parseCall(calleeCall);
   if (inputs.length !== 0 || outputs.join(",") !== "address") {
-    throw new Error(`Step ${node["@_id"]}: evmstate:target ${targetCall} must be a view without arguments returning address`);
+    throw new Error(`Step ${node["@_id"]}: evmstate:callee ${calleeCall} must be a view without arguments returning address`);
   }
-  return { targetSelector: selector, targetCall };
+  return { calleeSelector: selector, calleeCall };
 }
 
 /** @param file path of a workflow XML file */
@@ -173,7 +173,7 @@ function parseWorkflow(xml) {
   };
   const roles = ((wf["wf:roles"] || {})["wf:role"] || []).map((r) => {
     const condition = parseCondition(r);
-    if (condition.onTarget) throw new Error(`Role ${r["@_name"]}: roles are read on the product, on="target" is not possible`);
+    if (condition.onCallee) throw new Error(`Role ${r["@_name"]}: roles are read on the product, on="callee" is not possible`);
     return { name: r["@_name"], condition };
   });
   const roleIndex = (name) => {
@@ -193,11 +193,11 @@ function parseWorkflow(xml) {
     optional: s["@_optional"] === "true",
     guards: (s["wf:guard"] || []).map(parseCondition),
     api: s["wf:api"] ? parseApi(s["wf:api"], s["@_id"]) : null,
-    ...parseTarget(s)
+    ...parseCallee(s)
   }));
   for (const s of steps) {
-    const onTarget = [...s.params, ...s.guards, ...(s.api ? s.api.params : [])].some((x) => x.onTarget);
-    if (onTarget && !s.targetCall) throw new Error(`Step ${s.id}: on="target" needs evmstate:target on the step`);
+    const onCallee = [...s.params, ...s.guards, ...(s.api ? s.api.params : [])].some((x) => x.onCallee);
+    if (onCallee && !s.calleeCall) throw new Error(`Step ${s.id}: on="callee" needs evmstate:callee on the step`);
     const m = /^\w+\(([^()]*)\)$/.exec(s.transact || "");
     if (!m) throw new Error(`Invalid transact "${s.transact}"`);
     const types = m[1] ? m[1].split(",") : [];
@@ -236,7 +236,7 @@ function toStepInput(s) {
   return {
     id: s.id, label: s.label, transact: s.transact, fromStateMask: s.fromStateMask, toState: s.toState,
     roleMask: s.roleMask, optional: s.optional, params: s.params, guards: s.guards, api: s.api || NO_API,
-    targetSelector: s.targetSelector || "0x00000000", targetCall: s.targetCall || ""
+    calleeSelector: s.calleeSelector || "0x00000000", calleeCall: s.calleeCall || ""
   };
 }
 
@@ -330,7 +330,7 @@ async function publishWorkflow(sequencer, wf, { maxStepsPerTransaction = Infinit
  * Replaces the API endpoint of one step on chain (setStepApi), e.g. after the backend endpoint got an additional
  * required parameter. api: the step's api from loadWorkflow (or null to remove the API endpoint).
  * The transaction is estimated first and sent with estimate + gasMarginPercent as gas limit. Reads with
- * on="target" in the api need a step with evmstate:target (the contract rejects them otherwise).
+ * on="callee" in the api need a step with evmstate:callee (the contract rejects them otherwise).
  */
 async function updateStepApi(sequencer, workflowId, stepId, api, { gasMarginPercent = 20 } = {}) {
   const input = api || NO_API;

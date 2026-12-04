@@ -11,7 +11,7 @@ import com.julius.sequencer.abi.CalldataEncoder;
  * {@code {"evmstate:call": "securityData()(string)"}}, which are read from the target contract just
  * before encoding - so values the workflow marks as reference (e.g. product terms) never travel
  * through the XML or the frontend. A reference may name the contract to read from with {@code "at"},
- * e.g. the product while the step is sent to another contract (step target); default is {@code to}.
+ * e.g. the product while the step is sent to another contract (step callee); default is {@code to}.
  */
 public class TransactionEncoder {
 

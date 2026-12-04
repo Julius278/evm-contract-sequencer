@@ -46,8 +46,8 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         Param[] params;
         Condition[] guards;
         Api api;
-        bytes4 targetSelector;    // 0 = the product
-        string targetCall;
+        bytes4 calleeSelector;    // 0 = the product
+        string calleeCall;
     }
 
     struct Api {
@@ -70,7 +70,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
     }
 
 
-    string public constant VERSION = "1.8.0";
+    string public constant VERSION = "1.9.0";
 
     address public xmlRenderer;
 
@@ -165,13 +165,13 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         step.toState = input.toState;
         step.roleMask = input.roleMask;
         step.optional = input.optional;
-        step.targetSelector = input.targetSelector;
-        step.targetCall = input.targetCall;
+        step.calleeSelector = input.calleeSelector;
+        step.calleeCall = input.calleeCall;
         for (uint256 i = 0; i < input.params.length; i++) {
             _storeParam(step, step.params.push(), input.params[i]);
         }
         for (uint256 i = 0; i < input.guards.length; i++) {
-            _requireTarget(step, input.guards[i].onTarget);
+            _requireCallee(step, input.guards[i].onCallee);
             _store(step.guards.push(), input.guards[i]);
         }
         if (bytes(input.api.method).length > 0) {
@@ -189,10 +189,10 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         }
     }
 
-    /// @dev Reads on the step's target (onTarget) need a step with a target; otherwise they would silently
+    /// @dev Reads on the step's callee (onCallee) need a step with calleeCall; otherwise they would silently
     /// run on the product.
-    function _requireTarget(Step storage step, bool onTarget) internal view {
-        require(!onTarget || step.targetSelector != bytes4(0), "onTarget without step target");
+    function _requireCallee(Step storage step, bool onCallee) internal view {
+        require(!onCallee || step.calleeSelector != bytes4(0), "onCallee without step callee");
     }
 
     /// @notice Replaces the API endpoint of one step; empty method removes it.
@@ -217,7 +217,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
     }
 
     function _storeParam(Step storage step, Param storage p, Param calldata param) internal {
-        _requireTarget(step, param.onTarget);
+        _requireCallee(step, param.onCallee);
         p.paramType = param.paramType;
         p.name = param.name;
         p.description = param.description;
@@ -229,7 +229,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         p.constantValue = param.constantValue;
         p.byReference = param.byReference;
         p.required = param.required;
-        p.onTarget = param.onTarget;
+        p.onCallee = param.onCallee;
     }
 
     /// @notice All contracts with this runtime code follow the workflow (e.g. every bond of a factory).
@@ -397,7 +397,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
                 r.hasNextStep = true;
                 r.nextStep = j;
             }
-            if (!s.optional && s.target != address(0) && s.guardsSatisfied && s.roleChecked && !s.roleSatisfied) {
+            if (!s.optional && s.callee != address(0) && s.guardsSatisfied && s.roleChecked && !s.roleSatisfied) {
                 otherParty = true;
             }
             j++;
@@ -417,13 +417,13 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         s.toState = step.toState;
         s.toStateName = wf.stateNames[step.toState];
         s.optional = step.optional;
-        s.target = product;
-        if (step.targetSelector != bytes4(0)) {
-            s.targetCall = step.targetCall;
-            (bool ok, uint256 value) = _read(product, product, step.targetSelector, ArgKind.None, 0, caller);
-            // an address without code would accept any transaction as a no-op: treated like an unreadable target
-            address stepTarget = address(uint160(value));
-            s.target = ok && stepTarget.code.length > 0 ? stepTarget : address(0);
+        s.callee = product;
+        if (step.calleeSelector != bytes4(0)) {
+            s.calleeCall = step.calleeCall;
+            (bool ok, uint256 value) = _read(product, product, step.calleeSelector, ArgKind.None, 0, caller);
+            // an address without code would accept any transaction as a no-op: treated like an unreadable callee
+            address stepCallee = address(uint160(value));
+            s.callee = ok && stepCallee.code.length > 0 ? stepCallee : address(0);
         }
 
         (s.allowedRoles, s.roleSatisfied) = _checkRoles(wf, step.roleMask, product, caller);
@@ -432,20 +432,20 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         s.guards = new GuardResult[](step.guards.length);
         s.guardsSatisfied = true;
         for (uint256 g = 0; g < step.guards.length; g++) {
-            s.guards[g] = _check(step.guards[g], product, s.target, caller);
+            s.guards[g] = _check(step.guards[g], product, s.callee, caller);
             s.guardsSatisfied = s.guardsSatisfied && s.guards[g].satisfied;
         }
-        s.enabled = s.target != address(0) && s.guardsSatisfied && (!s.roleChecked || s.roleSatisfied);
-        s.params = _evaluateParams(step.params, product, s.target, caller);
+        s.enabled = s.callee != address(0) && s.guardsSatisfied && (!s.roleChecked || s.roleSatisfied);
+        s.params = _evaluateParams(step.params, product, s.callee, caller);
         if (bytes(step.api.method).length > 0) {
             s.api.method = step.api.method;
             s.api.url = step.api.url;
             s.api.description = step.api.description;
-            s.api.params = _evaluateParams(step.api.params, product, s.target, caller);
+            s.api.params = _evaluateParams(step.api.params, product, s.callee, caller);
         }
     }
 
-    function _evaluateParams(Param[] storage list, address product, address stepTarget, address caller)
+    function _evaluateParams(Param[] storage list, address product, address stepCallee, address caller)
         internal view returns (ParamResult[] memory params)
     {
         params = new ParamResult[](list.length);
@@ -455,7 +455,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
             params[i].name = p.name;
             params[i].description = p.description;
             params[i].required = p.required;
-            params[i].onTarget = p.onTarget;
+            params[i].onCallee = p.onCallee;
             if (p.sourceKind == SourceKind.Constant) {
                 params[i].source = "constant";
                 params[i].hasValue = true;
@@ -469,7 +469,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
                 params[i].byReference = true;
             } else if (p.sourceKind == SourceKind.Read) {
                 params[i].source = p.call;
-                (bool ok, bytes memory ret) = _readRaw(p.onTarget ? stepTarget : product, product, p.selector, p.argKind, p.arg, caller);
+                (bool ok, bytes memory ret) = _readRaw(p.onCallee ? stepCallee : product, product, p.selector, p.argKind, p.arg, caller);
                 params[i].hasValue = ok && ret.length >= 32;
                 if (params[i].hasValue) params[i].value = ret;
             }
@@ -497,14 +497,14 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         }
     }
 
-    /// @param product the evaluated contract; stepTarget the contract the step is sent to (reads with onTarget)
-    function _check(Condition storage c, address product, address stepTarget, address caller) internal view returns (GuardResult memory g) {
+    /// @param product the evaluated contract; stepCallee the contract the step is sent to (reads with onCallee)
+    function _check(Condition storage c, address product, address stepCallee, address caller) internal view returns (GuardResult memory g) {
         g.call = c.call;
         g.description = c.description;
         g.op = uint8(c.op);
         g.operandKind = uint8(c.operandKind);
-        g.onTarget = c.onTarget;
-        (g.readable, g.actual) = _read(c.onTarget ? stepTarget : product, product, c.selector, c.argKind, c.arg, caller);
+        g.onCallee = c.onCallee;
+        (g.readable, g.actual) = _read(c.onCallee ? stepCallee : product, product, c.selector, c.argKind, c.arg, caller);
         if (c.operandKind == OperandKind.Constant) {
             g.expected = c.operand;
         } else if (c.operandKind == OperandKind.Caller) {
@@ -563,7 +563,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         target.operand = source.operand;
         target.call = source.call;
         target.description = source.description;
-        target.onTarget = source.onTarget;
+        target.onCallee = source.onCallee;
     }
 
     function _resolve(address target) internal view returns (bytes32 key) {
