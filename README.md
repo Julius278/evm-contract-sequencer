@@ -56,7 +56,9 @@ dependency, deployment, and the AI skill that helps any AI assistant write the w
   size. Workflows are bound by codehash (all clones of a factory) or by address (`bindContract`, e.g. an
   existing SDC).
 - **SequencerXmlRenderer:** renders the XML on chain. It is a separate contract, so the sequencer stays
-  below the EIP-170 limit, and it can be replaced via `setXmlRenderer`.
+  below the EIP-170 limit, and it can be replaced via `setXmlRenderer`. It writes into one growing memory
+  buffer (gas grows linearly with the size of the XML, not quadratically as with repeated `string.concat`)
+  and searches for characters to escape a whole 32-byte word at a time.
 - **Backend:** passes the XML through unchanged. The only generic parts are encoding calldata from
   `transact` + arguments and resolving references (`{"evmstate:call": …}`) on the product.
 - **Frontend:** parses the XML in the browser and shows the lifecycle, status, next step and all steps.
@@ -165,7 +167,7 @@ Current sizes:
 | Contract | Size |
 |---|---|
 | ContractSequencer | 17.3 KiB |
-| SequencerXmlRenderer | 14.2 KiB |
+| SequencerXmlRenderer | 13.5 KiB |
 | SmartBond | 14.6 KiB |
 | SequencerRegistry | 1.4 KiB |
 | Factory | 2.1 KiB |
@@ -201,4 +203,5 @@ investorB). Never use them on a real network.
   product contract when it is called.
 - Products without `sequencer()` (e.g. the SDC) need the configured `sequencer.sequencer-address`.
 - The XML is produced via `eth_call` and therefore costs no gas, but it is subject to the node's gas
-  limit for `eth_call`.
+  limit for `eth_call` (geth default 50 M). The demo workflow needs about 1.3 to 1.6 M gas, most of it for
+  `evaluate` (the reads on the product), not for the rendering.

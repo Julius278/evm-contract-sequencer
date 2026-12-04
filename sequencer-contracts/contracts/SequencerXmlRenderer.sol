@@ -17,123 +17,328 @@ import "./ISequencerXmlRenderer.sol";
  * @notice Separate contract so that it can be replaced (ContractSequencer.setXmlRenderer) and so that
  * the sequencer stays below the EIP-170 size limit. Every value read from the product carries its
  * evmstate:call; suggested parameter values are decoded by their ABI type.
+ *
+ * The XML is written into one growing memory buffer (amortized doubling, word-wise copies) instead of
+ * repeated string.concat. string.concat copies the whole document on every append, so its memory and gas
+ * grow quadratically with the size of the XML; the buffer keeps them linear.
  */
 contract SequencerXmlRenderer is ISequencerXmlRenderer {
 
-    string public constant VERSION = "1.2.0";
+    string public constant VERSION = "1.3.0";
 
     bytes16 private constant HEX = "0123456789abcdef";
+
+    /// @dev Growing output buffer: data.length is the capacity (always >= len + 32), len the bytes written.
+    struct Buffer {
+        bytes data;
+        uint256 len;
+    }
 
     /// @param onlyEnabled true: steps that are not enabled for the caller are left out (lifecycle, state,
     /// status and next step are unchanged); false: every step offered in the current state is rendered
     function render(address sequencer, address target, address caller, bool onlyEnabled) external view override returns (string memory) {
         (, , , string[] memory stateNames, uint256 finalStateMask, , ) = IContractSequencer(sequencer).describe(target);
         IContractSequencer.SequencerResult memory r = IContractSequencer(sequencer).evaluate(target, caller);
-        return string.concat(_head(sequencer, r, onlyEnabled), _lifecycle(stateNames, finalStateMask, r.state), _body(r, onlyEnabled));
+        Buffer memory b = Buffer(new bytes(4096), 0);
+        _head(b, sequencer, r, onlyEnabled);
+        _lifecycle(b, stateNames, finalStateMask, r.state);
+        _body(b, r, onlyEnabled);
+        return _finish(b);
     }
 
-    function _head(address sequencer, IContractSequencer.SequencerResult memory r, bool onlyEnabled) internal pure returns (string memory) {
-        return string.concat(
-            '<?xml version="1.0" encoding="UTF-8"?>\n',
-            '<seq:sequencerResult xmlns:seq="urn:evm-contract-sequencer:result:1.0" xmlns:evmstate="urn:evm:state:1.0"',
-            ' sequencer="', _addr(sequencer), '" workflow="', _esc(r.workflowId), '" workflowName="', _esc(r.workflowName),
-            '" target="', _addr(r.target), '"',
-            r.caller == address(0) ? "" : string.concat(' caller="', _addr(r.caller), '"'),
-            ' timestamp="', _iso(r.timestamp), '"',
-            onlyEnabled ? ' onlyEnabled="true"' : "", '>\n'
-        );
+    function _head(Buffer memory b, address sequencer, IContractSequencer.SequencerResult memory r, bool onlyEnabled) internal pure {
+        _add(b, '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<seq:sequencerResult xmlns:seq="urn:evm-contract-sequencer:result:1.0" xmlns:evmstate="urn:evm:state:1.0"'
+            ' sequencer="');
+        _add(b, _addr(sequencer));
+        _add(b, '" workflow="');
+        _esc(b, r.workflowId);
+        _add(b, '" workflowName="');
+        _esc(b, r.workflowName);
+        _add(b, '" target="');
+        _add(b, _addr(r.target));
+        _add(b, '"');
+        if (r.caller != address(0)) {
+            _add(b, ' caller="');
+            _add(b, _addr(r.caller));
+            _add(b, '"');
+        }
+        _add(b, ' timestamp="');
+        _add(b, _iso(r.timestamp));
+        _add(b, onlyEnabled ? '" onlyEnabled="true">\n' : '">\n');
     }
 
     /// @dev All states of the workflow, e.g. for a lifecycle timeline
-    function _lifecycle(string[] memory names, uint256 finalMask, uint8 current) internal pure returns (string memory out) {
-        out = '    <seq:lifecycle>\n';
+    function _lifecycle(Buffer memory b, string[] memory names, uint256 finalMask, uint8 current) internal pure {
+        _add(b, '    <seq:lifecycle>\n');
         for (uint256 i = 0; i < names.length; i++) {
-            out = string.concat(out, '        <seq:stateDef value="', _uint(i), '" name="', _esc(names[i]),
-                '" final="', _bool((finalMask >> i) & 1 == 1), '" current="', _bool(i == current), '"/>\n');
+            _add(b, '        <seq:stateDef value="');
+            _add(b, _uint(i));
+            _add(b, '" name="');
+            _esc(b, names[i]);
+            _add(b, '" final="');
+            _add(b, _bool((finalMask >> i) & 1 == 1));
+            _add(b, '" current="');
+            _add(b, _bool(i == current));
+            _add(b, '"/>\n');
         }
-        out = string.concat(out, '    </seq:lifecycle>\n');
+        _add(b, '    </seq:lifecycle>\n');
     }
 
-    function _body(IContractSequencer.SequencerResult memory r, bool onlyEnabled) internal pure returns (string memory) {
-        string memory state = string.concat(
-            '    <seq:state evmstate:call="', _esc(r.stateCall), '" value="', _uint(r.state), '" name="', _esc(r.stateName),
-            '" final="', _bool(r.finalState), '"/>\n',
-            '    <seq:status>', _status(r.status), '</seq:status>\n'
-        );
-        string memory next = r.hasNextStep
-            ? string.concat('    <seq:nextStep ref="', _esc(r.steps[r.nextStep].id), '" transact="', _esc(r.steps[r.nextStep].transact), '"/>\n')
-            : "";
-        string memory steps = "";
+    function _body(Buffer memory b, IContractSequencer.SequencerResult memory r, bool onlyEnabled) internal pure {
+        _add(b, '    <seq:state evmstate:call="');
+        _esc(b, r.stateCall);
+        _add(b, '" value="');
+        _add(b, _uint(r.state));
+        _add(b, '" name="');
+        _esc(b, r.stateName);
+        _add(b, '" final="');
+        _add(b, _bool(r.finalState));
+        _add(b, '"/>\n    <seq:status>');
+        _add(b, _status(r.status));
+        _add(b, '</seq:status>\n');
+        if (r.hasNextStep) {
+            _add(b, '    <seq:nextStep ref="');
+            _esc(b, r.steps[r.nextStep].id);
+            _add(b, '" transact="');
+            _esc(b, r.steps[r.nextStep].transact);
+            _add(b, '"/>\n');
+        }
+        _add(b, '    <seq:steps>\n');
         for (uint256 i = 0; i < r.steps.length; i++) {
             if (onlyEnabled && !r.steps[i].enabled) continue;
-            steps = string.concat(steps, _step(r.steps[i], r.hasNextStep && r.nextStep == i));
+            _step(b, r.steps[i], r.hasNextStep && r.nextStep == i);
         }
-        return string.concat(state, next, '    <seq:steps>\n', steps, '    </seq:steps>\n</seq:sequencerResult>\n');
+        _add(b, '    </seq:steps>\n</seq:sequencerResult>\n');
     }
 
-    function _step(IContractSequencer.StepResult memory s, bool isNext) internal pure returns (string memory out) {
-        out = string.concat(
-            '        <seq:step id="', _esc(s.id), '" label="', _esc(s.label), '" transact="', _esc(s.transact),
-            '" to="', _esc(s.toStateName), '" enabled="', _bool(s.enabled), '" next="', _bool(isNext),
-            '" optional="', _bool(s.optional), '">\n'
-        );
+    function _step(Buffer memory b, IContractSequencer.StepResult memory s, bool isNext) internal pure {
+        _add(b, '        <seq:step id="');
+        _esc(b, s.id);
+        _add(b, '" label="');
+        _esc(b, s.label);
+        _add(b, '" transact="');
+        _esc(b, s.transact);
+        _add(b, '" to="');
+        _esc(b, s.toStateName);
+        _add(b, '" enabled="');
+        _add(b, _bool(s.enabled));
+        _add(b, '" next="');
+        _add(b, _bool(isNext));
+        _add(b, '" optional="');
+        _add(b, _bool(s.optional));
+        _add(b, '">\n');
         for (uint256 i = 0; i < s.params.length; i++) {
-            out = string.concat(out, _param(s.params[i], "            "));
+            _param(b, s.params[i], "            ");
         }
         if (bytes(s.api.method).length > 0) {
-            out = string.concat(out, _api(s.api));
+            _api(b, s.api);
         }
         if (s.allowedRoles.length > 0) {
-            string memory roles = "";
-            for (uint256 i = 0; i < s.allowedRoles.length; i++) {
-                roles = string.concat(roles, '                <seq:role>', _esc(s.allowedRoles[i]), '</seq:role>\n');
+            _add(b, '            <seq:roles checked="');
+            _add(b, _bool(s.roleChecked));
+            if (s.roleChecked) {
+                _add(b, '" satisfied="');
+                _add(b, _bool(s.roleSatisfied));
             }
-            out = string.concat(out,
-                '            <seq:roles checked="', _bool(s.roleChecked), '"',
-                s.roleChecked ? string.concat(' satisfied="', _bool(s.roleSatisfied), '"') : "", '>\n',
-                roles, '            </seq:roles>\n');
+            _add(b, '">\n');
+            for (uint256 i = 0; i < s.allowedRoles.length; i++) {
+                _add(b, '                <seq:role>');
+                _esc(b, s.allowedRoles[i]);
+                _add(b, '</seq:role>\n');
+            }
+            _add(b, '            </seq:roles>\n');
         }
         for (uint256 i = 0; i < s.guards.length; i++) {
-            out = string.concat(out, _guard(s.guards[i]));
+            _guard(b, s.guards[i]);
         }
-        out = string.concat(out, '        </seq:step>\n');
+        _add(b, '        </seq:step>\n');
     }
 
     /// @dev optional API endpoint of the step, in addition to the transaction, with its own parameters
-    function _api(IContractSequencer.ApiResult memory a) internal pure returns (string memory out) {
-        out = string.concat('            <seq:api method="', _esc(a.method), '" url="', _esc(a.url), '"',
-            bytes(a.description).length > 0 ? string.concat(' description="', _esc(a.description), '"') : "",
-            a.params.length == 0 ? "/>\n" : ">\n");
-        if (a.params.length == 0) return out;
-        for (uint256 i = 0; i < a.params.length; i++) {
-            out = string.concat(out, _param(a.params[i], "                "));
+    function _api(Buffer memory b, IContractSequencer.ApiResult memory a) internal pure {
+        _add(b, '            <seq:api method="');
+        _esc(b, a.method);
+        _add(b, '" url="');
+        _esc(b, a.url);
+        _add(b, '"');
+        if (bytes(a.description).length > 0) {
+            _add(b, ' description="');
+            _esc(b, a.description);
+            _add(b, '"');
         }
-        out = string.concat(out, '            </seq:api>\n');
+        if (a.params.length == 0) {
+            _add(b, "/>\n");
+            return;
+        }
+        _add(b, ">\n");
+        for (uint256 i = 0; i < a.params.length; i++) {
+            _param(b, a.params[i], "                ");
+        }
+        _add(b, '            </seq:api>\n');
     }
 
-    function _param(IContractSequencer.ParamResult memory p, string memory indent) internal pure returns (string memory) {
-        bool read = bytes(p.source).length > 0 && keccak256(bytes(p.source)) != keccak256("constant");
-        string memory attrs = string.concat(
-            indent, '<seq:param type="', _esc(p.paramType), '" name="', _esc(p.name), '"',
-            read ? string.concat(' evmstate:call="', _esc(p.source), '"') : "",
-            p.byReference ? ' reference="true"' : "",
-            p.hasValue ? string.concat(' value="', _esc(_decode(p.paramType, p.value)), '"') : ""
-        );
-        return bytes(p.description).length == 0
-            ? string.concat(attrs, '/>\n')
-            : string.concat(attrs, '>', _esc(p.description), '</seq:param>\n');
+    function _param(Buffer memory b, IContractSequencer.ParamResult memory p, string memory indent) internal pure {
+        _add(b, indent);
+        _add(b, '<seq:param type="');
+        _esc(b, p.paramType);
+        _add(b, '" name="');
+        _esc(b, p.name);
+        _add(b, '"');
+        if (bytes(p.source).length > 0 && keccak256(bytes(p.source)) != keccak256("constant")) {
+            _add(b, ' evmstate:call="');
+            _esc(b, p.source);
+            _add(b, '"');
+        }
+        if (p.byReference) _add(b, ' reference="true"');
+        if (p.hasValue) {
+            _add(b, ' value="');
+            _esc(b, _decode(p.paramType, p.value));
+            _add(b, '"');
+        }
+        if (bytes(p.description).length == 0) {
+            _add(b, '/>\n');
+        } else {
+            _add(b, '>');
+            _esc(b, p.description);
+            _add(b, '</seq:param>\n');
+        }
     }
 
-    function _guard(IContractSequencer.GuardResult memory g) internal pure returns (string memory) {
+    function _guard(Buffer memory b, IContractSequencer.GuardResult memory g) internal pure {
         string memory kind = g.operandKind == 2 ? "timestamp" : g.operandKind == 1 ? "address" : _returnType(g.call);
         string memory expected = _format(g.expected, kind);
-        return string.concat(
-            '            <seq:guard evmstate:call="', _esc(g.call), '" op="', _op(g.op), '" value="',
-            g.operandKind == 0 ? expected : g.operandKind == 1 ? "$caller" : "$now",
-            '" actual="', g.readable ? _format(g.actual, kind) : "", '"',
-            g.operandKind == 0 ? "" : string.concat(' expected="', expected, '"'),
-            ' satisfied="', _bool(g.satisfied), '">', _esc(g.description), '</seq:guard>\n'
-        );
+        _add(b, '            <seq:guard evmstate:call="');
+        _esc(b, g.call);
+        _add(b, '" op="');
+        _add(b, _op(g.op));
+        _add(b, '" value="');
+        _add(b, g.operandKind == 0 ? expected : g.operandKind == 1 ? "$caller" : "$now");
+        _add(b, '" actual="');
+        if (g.readable) _add(b, _format(g.actual, kind));
+        _add(b, '"');
+        if (g.operandKind != 0) {
+            _add(b, ' expected="');
+            _add(b, expected);
+            _add(b, '"');
+        }
+        _add(b, ' satisfied="');
+        _add(b, _bool(g.satisfied));
+        _add(b, '">');
+        _esc(b, g.description);
+        _add(b, '</seq:guard>\n');
+    }
+
+    /*
+     * Output buffer
+     */
+
+    function _add(Buffer memory b, string memory s) internal pure {
+        _addRange(b, s, 0, bytes(s).length);
+    }
+
+    /// @dev Appends n bytes of s starting at offset. Copies whole 32-byte words: up to 31 bytes behind the end
+    /// may be overwritten, which is fine because the capacity always exceeds len by at least 32 bytes and
+    /// these bytes are not yet in use.
+    function _addRange(Buffer memory b, string memory s, uint256 offset, uint256 n) internal pure {
+        if (n == 0) return;
+        _reserve(b, n);
+        bytes memory data = b.data;
+        uint256 len = b.len;
+        assembly ("memory-safe") {
+            let dst := add(add(data, 32), len)
+            let src := add(add(s, 32), offset)
+            for { let i := 0 } lt(i, n) { i := add(i, 32) } {
+                mstore(add(dst, i), mload(add(src, i)))
+            }
+        }
+        b.len = len + n;
+    }
+
+    /// @dev Grows the buffer (doubling) so that n more bytes plus a 32-byte word fit.
+    function _reserve(Buffer memory b, uint256 n) internal pure {
+        uint256 needed = b.len + n + 32;
+        if (needed <= b.data.length) return;
+        uint256 capacity = b.data.length * 2;
+        if (capacity < needed) capacity = needed;
+        bytes memory grown = new bytes(capacity);
+        bytes memory old = b.data;
+        uint256 len = b.len;
+        assembly ("memory-safe") {
+            let dst := add(grown, 32)
+            let src := add(old, 32)
+            for { let i := 0 } lt(i, len) { i := add(i, 32) } {
+                mstore(add(dst, i), mload(add(src, i)))
+            }
+        }
+        b.data = grown;
+    }
+
+    /// @dev Cuts the buffer to the written length (the unused capacity stays allocated but is not returned).
+    function _finish(Buffer memory b) internal pure returns (string memory out) {
+        bytes memory data = b.data;
+        uint256 len = b.len;
+        assembly ("memory-safe") {
+            mstore(data, len)
+        }
+        out = string(data);
+    }
+
+    /// @dev Appends s with XML escaping of & < > " '. The runs between these characters are copied as a whole;
+    /// the search runs in assembly (a Solidity byte loop costs several hundred gas per character).
+    function _esc(Buffer memory b, string memory s) internal pure {
+        uint256 n = bytes(s).length;
+        uint256 start = 0;
+        while (true) {
+            uint256 i = _nextSpecial(s, start);
+            _addRange(b, s, start, i - start);
+            if (i == n) return;
+            bytes1 c = bytes(s)[i];
+            _add(b, c == "&" ? "&amp;" : c == "<" ? "&lt;" : c == ">" ? "&gt;" : c == '"' ? "&quot;" : "&apos;");
+            start = i + 1;
+        }
+    }
+
+    /// @dev Index of the first & < > " ' in s at or after from, or the length of s. Each 32-byte word is
+    /// checked at once with the "has zero byte" bit trick on word XOR pattern (exact for "some byte matches");
+    /// in the last partial word, the bytes behind the end are replaced by "A" first. Only within a word with a
+    /// match are bytes checked one by one (bits 0x22, 0x26, 0x27, 0x3c, 0x3e of the mask).
+    function _nextSpecial(string memory s, uint256 from) internal pure returns (uint256 index) {
+        assembly ("memory-safe") {
+            let ones := 0x0101010101010101010101010101010101010101010101010101010101010101
+            let highs := 0x8080808080808080808080808080808080808080808080808080808080808080
+            let base := add(s, 32)
+            let n := mload(s)
+            for { index := from } lt(index, n) { index := add(index, 32) } {
+                let w := mload(add(base, index))
+                let rest := sub(n, index)
+                if lt(rest, 32) {
+                    let keep := not(shr(mul(rest, 8), not(0)))
+                    w := or(and(w, keep), and(not(keep), 0x4141414141414141414141414141414141414141414141414141414141414141))
+                }
+                let x := xor(w, 0x2222222222222222222222222222222222222222222222222222222222222222)
+                let hit := and(and(sub(x, ones), not(x)), highs)
+                x := xor(w, 0x2626262626262626262626262626262626262626262626262626262626262626)
+                hit := or(hit, and(and(sub(x, ones), not(x)), highs))
+                x := xor(w, 0x2727272727272727272727272727272727272727272727272727272727272727)
+                hit := or(hit, and(and(sub(x, ones), not(x)), highs))
+                x := xor(w, 0x3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c)
+                hit := or(hit, and(and(sub(x, ones), not(x)), highs))
+                x := xor(w, 0x3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e)
+                hit := or(hit, and(and(sub(x, ones), not(x)), highs))
+                if hit {
+                    for { } 1 { index := add(index, 1) } {
+                        if and(shr(byte(0, mload(add(base, index))), 0x500000c400000000), 1) {
+                            break
+                        }
+                    }
+                    break
+                }
+            }
+            if gt(index, n) {
+                index := n
+            }
+        }
     }
 
     /*
@@ -240,32 +445,6 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
         for (uint256 i = 0; i < data.length; i++) {
             out[2 + i * 2] = HEX[uint8(data[i]) >> 4];
             out[3 + i * 2] = HEX[uint8(data[i]) & 0x0f];
-        }
-        return string(out);
-    }
-
-    /// @dev XML escaping of & < > " '
-    function _esc(string memory s) internal pure returns (string memory) {
-        bytes memory b = bytes(s);
-        uint256 extra = 0;
-        for (uint256 i = 0; i < b.length; i++) {
-            bytes1 c = b[i];
-            if (c == "&") extra += 4;
-            else if (c == "<" || c == ">") extra += 3;
-            else if (c == '"' || c == "'") extra += 5;
-        }
-        if (extra == 0) return s;
-        bytes memory out = new bytes(b.length + extra);
-        uint256 j = 0;
-        for (uint256 i = 0; i < b.length; i++) {
-            bytes1 c = b[i];
-            bytes memory rep = c == "&" ? bytes("&amp;") : c == "<" ? bytes("&lt;") : c == ">" ? bytes("&gt;")
-                : c == '"' ? bytes("&quot;") : c == "'" ? bytes("&apos;") : bytes("");
-            if (rep.length == 0) {
-                out[j++] = c;
-            } else {
-                for (uint256 k = 0; k < rep.length; k++) out[j++] = rep[k];
-            }
         }
         return string(out);
     }

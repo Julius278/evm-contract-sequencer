@@ -436,6 +436,33 @@ describe("ContractSequencer", function () {
       expect(xml).to.include('<seq:stateDef value="4" name="Matured" final="true" current="false"/>');
     });
 
+    it("escapes & < > \" ' at any position, also across 32-byte word boundaries", async function () {
+      const system = await loadFixture(deploySystem);
+      const { bond } = await createBond(system);
+      const target = await bond.getAddress();
+      const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+      const texts = [
+        "",
+        "plain text without special characters, longer than one 32-byte word",
+        "&starts", "ends'", "<>\"'&", "a".repeat(31) + "&", "a".repeat(32) + "<", "a".repeat(33) + ">",
+        "x".repeat(63) + "\"" + "y".repeat(40) + "'" + "z".repeat(5),
+        "A&B & C < D > E \" F ' G ".repeat(4),
+      ];
+      const steps = texts.map((label, i) => ({
+        id: `s${i}`, label, transact: "x()", fromStateMask: ethers.MaxUint256, toState: 0, roleMask: 0, optional: true,
+        params: [], guards: [], api: { method: "", url: "", description: "", params: [] },
+      }));
+      const selector = bond.interface.getFunction("processState").selector;
+      await system.sequencer.defineWorkflow({ id: "escape-test", name: "Escape <&> test", stateSelector: selector,
+        stateCall: "processState()(uint8)", stateNames: ["S0 & 'zero'", "S1", "S2", "S3", "S4", "S5"], finalStateMask: 0, roles: [], steps });
+      await system.sequencer.bindContract(target, "escape-test");
+
+      const xml = await system.sequencer["evaluateXml(address,address)"](target, ethers.ZeroAddress);
+      expect(xml).to.include('workflowName="Escape &lt;&amp;&gt; test"');
+      expect(xml).to.include('name="S0 &amp; &apos;zero&apos;"');
+      texts.forEach((label, i) => expect(xml).to.include(`<seq:step id="s${i}" label="${esc(label)}" transact="x()"`));
+    });
+
     it("the product names its sequencer (forwarded from the factory, follows setSequencer)", async function () {
       const system = await loadFixture(deploySystem);
       const { bond } = await createBond(system);
