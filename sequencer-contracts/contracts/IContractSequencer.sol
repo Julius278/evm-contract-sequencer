@@ -190,7 +190,14 @@ interface IContractSequencer {
     /// @param onlyEnabled true: only steps the caller can execute now; lifecycle, state, status and next step unchanged
     function evaluateXml(address target, address caller, bool onlyEnabled) external view returns (string memory);
 
+    /// @notice evaluateXml() with an explicitly chosen workflow (ignores the binding of the target, so unbound
+    /// targets can be evaluated read-only, e.g. products whose code differs per instance because of immutables).
+    function evaluateXmlWith(string calldata workflowId, address target, address caller, bool onlyEnabled) external view returns (string memory);
+
     function nextStep(address target, address caller) external view returns (bool found, StepResult memory step);
+
+    /// @notice nextStep() with an explicitly chosen workflow (ignores the binding of the target).
+    function nextStepWith(string calldata workflowId, address target, address caller) external view returns (bool found, StepResult memory step);
 
     /// @notice Static description of the workflow bound to the target (e.g. for a lifecycle timeline).
     function describe(address target) external view returns (

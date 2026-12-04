@@ -77,12 +77,25 @@ public class SequencerClient {
 	 * @param onlyEnabled true: only the steps the caller can execute now (filtered on chain)
 	 */
 	public String stepsXml(String product, String caller, boolean onlyEnabled) {
-		return calls.evaluateXml(sequencerOf(product), product, callerOrZero(caller), onlyEnabled);
+		return stepsXml(product, caller, onlyEnabled, null);
+	}
+
+	/**
+	 * @param workflowId workflow to evaluate the product with (evaluateXmlWith, read-only, the product needs no
+	 *                   binding in the sequencer); null or blank = the workflow bound to the product
+	 */
+	public String stepsXml(String product, String caller, boolean onlyEnabled, String workflowId) {
+		return evaluate(sequencerOf(product), workflowId, product, caller, onlyEnabled);
 	}
 
 	/** Like {@link #stepsXml(String, String, boolean)}, with the sequencer taken from the given registry. */
 	public String stepsXml(String registry, String product, String caller, boolean onlyEnabled) {
-		return calls.evaluateXml(sequencerOf(registry, product), product, callerOrZero(caller), onlyEnabled);
+		return stepsXml(registry, product, caller, onlyEnabled, null);
+	}
+
+	/** Like {@link #stepsXml(String, String, boolean, String)}, with the sequencer taken from the given registry. */
+	public String stepsXml(String registry, String product, String caller, boolean onlyEnabled, String workflowId) {
+		return evaluate(sequencerOf(registry, product), workflowId, product, caller, onlyEnabled);
 	}
 
 	/**
@@ -90,7 +103,18 @@ public class SequencerClient {
 	 * a registry via the product's factory). Nothing is read from the product to find the sequencer.
 	 */
 	public String stepsXmlFromSequencer(String sequencer, String product, String caller, boolean onlyEnabled) {
-		return calls.evaluateXml(sequencer, product, callerOrZero(caller), onlyEnabled);
+		return stepsXmlFromSequencer(sequencer, product, caller, onlyEnabled, null);
+	}
+
+	/** Like {@link #stepsXml(String, String, boolean, String)}, with an explicitly given sequencer. */
+	public String stepsXmlFromSequencer(String sequencer, String product, String caller, boolean onlyEnabled, String workflowId) {
+		return evaluate(sequencer, workflowId, product, caller, onlyEnabled);
+	}
+
+	private String evaluate(String sequencer, String workflowId, String product, String caller, boolean onlyEnabled) {
+		return notBlank(workflowId)
+				? calls.evaluateXmlWith(sequencer, workflowId, product, callerOrZero(caller), onlyEnabled)
+				: calls.evaluateXml(sequencer, product, callerOrZero(caller), onlyEnabled);
 	}
 
 	private static String callerOrZero(String caller) {

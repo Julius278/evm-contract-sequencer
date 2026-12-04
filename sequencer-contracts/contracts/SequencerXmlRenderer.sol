@@ -24,7 +24,7 @@ import "./ISequencerXmlRenderer.sol";
  */
 contract SequencerXmlRenderer is ISequencerXmlRenderer {
 
-    string public constant VERSION = "1.4.0";
+    string public constant VERSION = "1.5.0";
 
     bytes16 private constant HEX = "0123456789abcdef";
 
@@ -38,7 +38,21 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
     /// status and next step are unchanged); false: every step offered in the current state is rendered
     function render(address sequencer, address target, address caller, bool onlyEnabled) external view override returns (string memory) {
         (, , , string[] memory stateNames, uint256 finalStateMask, , ) = IContractSequencer(sequencer).describe(target);
-        IContractSequencer.SequencerResult memory r = IContractSequencer(sequencer).evaluate(target, caller);
+        return _render(sequencer, stateNames, finalStateMask, IContractSequencer(sequencer).evaluate(target, caller), onlyEnabled);
+    }
+
+    /// @notice render() with an explicitly chosen workflow; the target needs no binding in the sequencer
+    function renderWith(address sequencer, string calldata workflowId, address target, address caller, bool onlyEnabled)
+        external view override returns (string memory)
+    {
+        (, , , string[] memory stateNames, uint256 finalStateMask, , ) = IContractSequencer(sequencer).describeWorkflow(workflowId);
+        return _render(sequencer, stateNames, finalStateMask,
+            IContractSequencer(sequencer).evaluateWith(workflowId, target, caller), onlyEnabled);
+    }
+
+    function _render(address sequencer, string[] memory stateNames, uint256 finalStateMask,
+        IContractSequencer.SequencerResult memory r, bool onlyEnabled) internal pure returns (string memory)
+    {
         Buffer memory b = Buffer(new bytes(4096), 0);
         _head(b, sequencer, r, onlyEnabled);
         _lifecycle(b, stateNames, finalStateMask, r.state);

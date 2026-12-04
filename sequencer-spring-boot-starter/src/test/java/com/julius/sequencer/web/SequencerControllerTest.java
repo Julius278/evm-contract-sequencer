@@ -151,6 +151,47 @@ class SequencerControllerTest {
 	}
 
 	@Test
+	void stepsWithAWorkflowEvaluateUnboundProductsWithThatWorkflow() throws Exception {
+		when(calls.evaluateXmlWith(SEQUENCER, "fixed-rate-bond", PRODUCT, ZERO, false)).thenReturn(XML);
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/steps-xml?sequencer=" + SEQUENCER + "&workflow=fixed-rate-bond"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(XML));
+
+		when(calls.address(REGISTRY, "sequencerOf", PRODUCT)).thenReturn(SEQUENCER);
+		when(calls.evaluateXmlWith(SEQUENCER, "fixed-rate-bond", PRODUCT, "0x00000000000000000000000000000000000000c0", true))
+				.thenReturn(XML);
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/steps?registry=" + REGISTRY + "&workflow=fixed-rate-bond"
+				+ "&caller=0x00000000000000000000000000000000000000c0&onlyEnabled=true"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(XML));
+
+		when(calls.address(PRODUCT, "sequencer")).thenReturn(SEQUENCER);
+		when(calls.evaluateXmlWith(SEQUENCER, "fixed-rate-bond", PRODUCT, ZERO, false)).thenReturn(XML);
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/steps?workflow=fixed-rate-bond"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(XML));
+		org.mockito.Mockito.verify(calls, org.mockito.Mockito.never())
+				.evaluateXml(anyString(), anyString(), anyString(), org.mockito.ArgumentMatchers.anyBoolean());
+	}
+
+	@Test
+	void anEmptyWorkflowUsesTheBinding() throws Exception {
+		when(calls.evaluateXml(SEQUENCER, PRODUCT, ZERO, false)).thenReturn(XML);
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/steps?sequencer=" + SEQUENCER + "&workflow="))
+				.andExpect(status().isOk())
+				.andExpect(content().string(XML));
+	}
+
+	@Test
+	void reportsUnknownWorkflowsAsUnprocessable() throws Exception {
+		when(calls.evaluateXmlWith(eq(SEQUENCER), eq("unknown"), eq(PRODUCT), anyString(), eq(false)))
+				.thenThrow(new ChainException("evaluateXmlWith on " + SEQUENCER + " reverted: Unknown workflow"));
+		mvc.perform(get("/api/contracts/" + PRODUCT + "/steps?sequencer=" + SEQUENCER + "&workflow=unknown"))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.error").value("evaluateXmlWith on " + SEQUENCER + " reverted: Unknown workflow"));
+	}
+
+	@Test
 	void theStepsXmlAliasAcceptsTheSameParameters() throws Exception {
 		when(calls.evaluateXml(SEQUENCER, PRODUCT, ZERO, true)).thenReturn(XML);
 		mvc.perform(get("/api/contracts/" + PRODUCT + "/steps-xml?onlyEnabled=true&sequencer=" + SEQUENCER))
