@@ -78,6 +78,15 @@ public class DemoAdminController {
 		result.put("xml", WorkflowXmlWriter.write(published.workflow()));
 		result.put("steps", published.workflow().steps().stream().map(DemoAdminController::step).toList());
 		result.put("history", published.history());
+		List<Map<String, Object>> versions = new ArrayList<>();
+		for (int i = 0; i < published.versions().size(); i++) {
+			Map<String, Object> version = new LinkedHashMap<>();
+			version.put("change", published.history().get(i));
+			version.put("definition", definition(published.versions().get(i)));
+			version.put("xml", WorkflowXmlWriter.write(published.versions().get(i)));
+			versions.add(version);
+		}
+		result.put("versions", versions);
 		return result;
 	}
 
@@ -147,13 +156,30 @@ public class DemoAdminController {
 		return Map.of("hash", receipt.getTransactionHash(), "gasUsed", receipt.getGasUsed().toString(), "steps", steps);
 	}
 
+	/** Definition for the visualisation: states, roles, steps with guards, parameters and API endpoint. */
+	private static Map<String, Object> definition(WorkflowDefinition wf) {
+		Map<String, Object> d = new LinkedHashMap<>();
+		d.put("id", wf.id());
+		d.put("name", wf.name());
+		d.put("stateCall", wf.stateCall());
+		d.put("states", wf.states().stream().map(st -> Map.of("index", st.index(), "name", st.name(), "final", st.finalState())).toList());
+		d.put("roles", wf.roles().stream().map(r -> Map.of("name", r.name(), "condition", WorkflowXmlWriter.describe(r.condition()),
+				"description", r.condition().description())).toList());
+		d.put("steps", wf.steps().stream().map(DemoAdminController::step).toList());
+		return d;
+	}
+
 	private static Map<String, Object> step(WorkflowDefinition.Step s) {
 		Map<String, Object> step = new LinkedHashMap<>();
 		step.put("id", s.id());
 		step.put("label", s.label());
 		step.put("from", s.from());
 		step.put("to", s.to());
+		step.put("roles", s.roles());
+		step.put("optional", s.optional());
 		step.put("transact", s.transact());
+		step.put("params", s.params().stream().map(DemoAdminController::param).toList());
+		step.put("guards", s.guards().stream().map(g -> Map.of("condition", WorkflowXmlWriter.describe(g), "description", g.description())).toList());
 		if (s.api() != null) {
 			Map<String, Object> api = new LinkedHashMap<>();
 			api.put("method", s.api().method());

@@ -145,6 +145,12 @@ public final class WorkflowXmlWriter {
 		}
 	}
 
+	/** Short text of a condition, e.g. {@code issuer()(address) eq $caller} or {@code balanceOf(address)($caller) gt 0}. */
+	public static String describe(Condition c) {
+		String arg = c.argKind() == ArgKind.CALLER ? "($caller)" : c.argKind() == ArgKind.CONSTANT ? "(" + c.arg() + ")" : "";
+		return c.call() + arg + " " + c.op().symbol() + " " + operand(c);
+	}
+
 	private static String operand(Condition c) {
 		if (c.operandKind() == OperandKind.CALLER) {
 			return "$caller";

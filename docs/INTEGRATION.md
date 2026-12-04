@@ -339,10 +339,20 @@ The chain stays the only source; no copy of the XML has to be kept. The node mus
 sequencer (a view returning the complete definition would exceed the EIP-170 size limit).
 
 **Admin UI.** `sequencer-demo` contains `admin.html`:
-- load a workflow from the chain,
-- edit the API endpoint of a step in a form (parameters with source and *required* flag), saved with `setStepApi`,
-- edit the complete definition as XML: validate, then write back with `defineWorkflow`,
-- show the history.
+- **Versions:** load a workflow from the chain and step through its versions, one per change, with block and
+  transaction.
+- **Changes:** what changed compared to the previous version: steps, labels, transitions, roles, guards,
+  transaction parameters, API endpoint and its parameters including the *required* flag.
+- **Lifecycle diagram:** states as boxes, steps as transitions; optional steps dashed, changed steps highlighted.
+  Clicking a step shows its roles, guards, parameters and API endpoint.
+- **Editing (latest version only):**
+  - the API endpoint of a step in a form (parameters with source and *required* flag), saved with `setStepApi`;
+  - the complete definition as XML: validate, then write back with `defineWorkflow`.
+  Older versions are shown read-only, including their XML.
+
+| Version 2: `setStepApi` added the required parameter `taxId` | Version 3: republished with an additional guard and a new label |
+|---|---|
+| ![Admin UI, version 2](images/admin-ui-version-2-step-api.png) | ![Admin UI, version 3](images/admin-ui-version-3-definition.png) |
 
 In the demo, the backend signs with the development key of the sequencer owner. In a real application the
 owner signs in its own wallet, ideally a multisig or a timelock, and the backend never holds the key.

@@ -63,8 +63,12 @@ public class PublishedWorkflowReader {
 	public record Change(BigInteger blockNumber, String transactionHash, String function, String detail) {
 	}
 
-	/** The current definition and the changes it was built from. */
-	public record Published(WorkflowDefinition workflow, List<Change> history) {
+	/**
+	 * @param workflow the current definition
+	 * @param history  the changes it was built from
+	 * @param versions the definition after each change (same order as history), to step through and compare
+	 */
+	public record Published(WorkflowDefinition workflow, List<Change> history, List<WorkflowDefinition> versions) {
 	}
 
 	@SuppressWarnings({ "rawtypes", "unchecked" })
@@ -79,6 +83,7 @@ public class PublishedWorkflowReader {
 		ContractSequencer.WorkflowInput current = null;
 		List<ContractSequencer.StepInput> steps = new ArrayList<>();
 		List<Change> history = new ArrayList<>();
+		List<WorkflowDefinition> versions = new ArrayList<>();
 		for (EthLog.LogResult<?> result : logs.getLogs()) {
 			Log log = (Log) result.get();
 			List<Type> eventData = FunctionReturnDecoder.decode(log.getData(), WORKFLOW_DEFINITION_CHANGED.getNonIndexedParameters());
@@ -111,11 +116,14 @@ public class PublishedWorkflowReader {
 				}
 				history.add(new Change(log.getBlockNumber(), log.getTransactionHash(), "setStepApi", stepId));
 			}
+			if (current != null && versions.size() < history.size()) {
+				versions.add(toDefinition(current, steps, "sequencer " + sequencerAddress + " after " + log.getTransactionHash()));
+			}
 		}
 		if (current == null) {
 			throw new IllegalArgumentException("Workflow '" + workflowId + "' was not published by " + sequencerAddress);
 		}
-		return new Published(toDefinition(current, steps, "sequencer " + sequencerAddress), history);
+		return new Published(toDefinition(current, steps, "sequencer " + sequencerAddress), history, versions);
 	}
 
 	/** On-chain definition (WorkflowInput) as WorkflowDefinition, the inverse of WorkflowPublisher. */

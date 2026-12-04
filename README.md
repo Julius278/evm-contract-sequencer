@@ -184,7 +184,7 @@ npm run node
 npm run deploy:demo
 mvn spring-boot:run -Dspring-boot.run.profiles=demo
 # http://localhost:8080 → choose a demo product → choose "Ask as" → execute steps
-# http://localhost:8080/admin.html → edit API endpoints of steps or the complete workflow, see the history
+# http://localhost:8080/admin.html → step through the versions (diagram, changes), edit API endpoints or the complete workflow
 ```
 
 The demo profile uses the publicly known Hardhat development keys (operator, issuer, investorA,
