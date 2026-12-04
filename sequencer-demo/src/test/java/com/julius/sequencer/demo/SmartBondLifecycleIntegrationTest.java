@@ -212,7 +212,7 @@ class SmartBondLifecycleIntegrationTest {
 		for (int n = 0; n < 4; n++) {
 			for (var s : wf.steps()) {
 				steps.add(new com.julius.sequencer.workflow.WorkflowDefinition.Step(s.id() + "-" + n, s.label(), s.transact(), s.params(),
-						s.from(), s.to(), s.roles(), s.optional(), s.guards(), s.api()));
+						s.from(), s.to(), s.roles(), s.optional(), s.guards(), s.api(), s.targetCall()));
 			}
 		}
 		var big = new com.julius.sequencer.workflow.WorkflowDefinition("big", wf.name(), wf.stateCall(), wf.states(), wf.roles(), steps, "test");
@@ -232,8 +232,64 @@ class SmartBondLifecycleIntegrationTest {
 		var strangerPublisher = new com.julius.sequencer.workflow.WorkflowPublisher(web3j, new org.web3j.tx.RawTransactionManager(web3j, stranger, 31337), gasProvider);
 		java.math.BigInteger nonce = web3j.ethGetTransactionCount(stranger.getAddress(), DefaultBlockParameterName.LATEST).send().getTransactionCount();
 		org.assertj.core.api.Assertions.assertThatThrownBy(() -> strangerPublisher.publish(sequencer.getContractAddress(), wf))
-				.hasMessageContaining("defineWorkflow would revert").hasMessageContaining("Only owner");
+				.hasMessageContaining("defineWorkflow would revert").hasMessageContaining("OwnableUnauthorizedAccount");
 		assertThat(web3j.ethGetTransactionCount(stranger.getAddress(), DefaultBlockParameterName.LATEST).send().getTransactionCount()).isEqualTo(nonce);
+	}
+
+	/**
+	 * Admin flow (admin.html), with view calls only (no event logs): a backend endpoint gets an additional required
+	 * parameter. The API endpoint of the step is loaded from the chain (getStepApi), edited and written back with
+	 * one transaction (setStepApi); the workflow version counts up.
+	 */
+	@Test
+	void adminLoadsAndReplacesTheApiEndpointOfAStep() throws Exception {
+		var operator = org.web3j.crypto.Credentials.create("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
+		var deployer = new com.julius.sequencer.workflow.SequencerDeployer(web3j,
+				new org.web3j.tx.RawTransactionManager(web3j, operator, 31337),
+				new org.web3j.tx.gas.StaticGasProvider(java.math.BigInteger.valueOf(10_000_000_000L), java.math.BigInteger.valueOf(10_000_000)));
+		var sequencer = deployer.deploy();
+		deployer.publish(sequencer, java.nio.file.Path.of("workflows", "smart-bond-workflow.xml"));
+		String admin = "/api/demo/admin/sequencers/" + sequencer.getContractAddress();
+
+		assertThat(getJson(admin + "/workflows").get(0).asString()).isEqualTo("smart-bond");
+		JsonNode workflow = getJson(admin + "/workflows/smart-bond");
+		assertThat(workflow.get("version").asInt()).isEqualTo(1);
+		assertThat(workflow.get("steps").toString()).contains("subscribe");
+
+		// the product's current state and the steps offered there
+		String product = getJson("/api/demo/deployment").get("targets").get(1).get("address").asString();
+		deployer.bindContract(sequencer, product, "smart-bond");
+		JsonNode current = getJson(admin + "/products/" + product);
+		assertThat(current.get("state").asString()).isEqualTo("NotIssued");
+		assertThat(current.get("steps").get(0).get("id").asString()).isEqualTo("initIssuancePhase");
+
+		// load the API endpoint of a step, add a required parameter, write it back
+		JsonNode api = getJson(admin + "/workflows/smart-bond/steps/subscribe/api").get("api");
+		assertThat(api.get("params")).hasSize(3);
+		String apiXml = """
+				<wf:api method="POST" url="/api/demo/onboarding/{target}/investors/{caller}/subscription-requests">
+				  <wf:param type="uint256" name="notional" required="true"/>
+				  <wf:param type="string" name="taxId" description="Tax identification number" required="true"/>
+				</wf:api>""";
+		JsonNode updated = json.readTree(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.put(admin + "/workflows/smart-bond/steps/subscribe/api").contentType(MediaType.APPLICATION_JSON)
+				.content(json.writeValueAsString(Map.of("apiXml", apiXml))))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+		assertThat(updated.get("version").asInt()).isEqualTo(2);
+		JsonNode reloaded = getJson(admin + "/workflows/smart-bond/steps/subscribe/api").get("api");
+		assertThat(reloaded.at("/params/1/name").asString()).isEqualTo("taxId");
+		assertThat(reloaded.at("/params/1/required").asBoolean()).isTrue();
+
+		// complete workflow from an XML file
+		String xml = java.nio.file.Files.readString(java.nio.file.Path.of("workflows", "smart-bond-workflow.xml"))
+				.replace("label=\"Cancel the issuance\"", "label=\"Cancel the issuance (admin)\"");
+		postJson(admin + "/workflows/validate", Map.of("xml", xml));
+		mvc.perform(post(admin + "/workflows/validate").contentType(MediaType.APPLICATION_JSON)
+				.content(json.writeValueAsString(Map.of("xml", "<broken")))).andExpect(status().isBadRequest());
+		JsonNode published = json.readTree(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.put(admin + "/workflows").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("xml", xml))))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+		assertThat(published.get("version").asInt()).isEqualTo(3);
 	}
 
 	/** Reads the next step from the XML, fills its arguments from the suggested values and user input, sends it. */

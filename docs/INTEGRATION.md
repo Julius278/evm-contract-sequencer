@@ -83,6 +83,17 @@ contract must expose what the workflow refers to:
 Products without `sequencer()` (e.g. existing contracts) work as well. The backend then uses the configured
 registry (`sequencer.registry-address`) or sequencer (`sequencer.sequencer-address`), see section 5.
 
+5. **Products with other contracts (optional):** if some steps are sent to another contract, e.g. an external
+   payment contract for delivery versus payment, the product needs:
+   - a public getter for that contract's address, e.g. `paymentContract()`;
+   - an argument-free getter for the id the other contract uses for this product, e.g. `currentTransferId()`,
+     so that the other contract's views can be asked about this product (`paymentStatus(currentTransferId())`).
+
+   The workflow then marks those steps with `evmstate:target="paymentContract()(address)"`, and their guards
+   read on the other contract with `on="target"`. Example: `sequencer-demo/test/workflows/dvp-bond-workflow.xml`
+   (modelled after the FixedRateBond example of finmath smart-financial-contracts). The skill asks for missing
+   getters.
+
 ## 3. Create the workflow XML with the AI skill
 
 The workflow XML maps your contract to states, roles, steps, guards and parameter sources. The skill
@@ -142,7 +153,11 @@ rules. The format is described in `skills/sequencer-workflow-xml/references/work
 ## 4. Deploy the sequencer and publish the workflow
 
 The sequencer is deployed **once** and then serves any number of products and workflows. The deploying
-account becomes the owner (only the owner can define workflows and bindings).
+account becomes the owner (only the owner can define workflows and bindings). Ownership uses OpenZeppelin
+`Ownable2Step` (also for `SequencerRegistry` and the demo factory): `transferOwnership(newOwner)` only nominates
+the new owner, who has to call `acceptOwnership()`. A mistyped address therefore never takes over. Hand the
+ownership to a multisig or timelock for production. `renounceOwnership()` is disabled (it reverts): without
+an owner all workflows and bindings would be frozen for good.
 
 **Bind your contracts.** Choose one of the two bindings:
 - **Codehash**: all contracts with the same runtime code (e.g. EIP-1167 clones of one implementation)
@@ -181,7 +196,7 @@ deployer.bindContract(sequencer, myProductAddress, "my-product");      // or bin
 **Publishing uses as few transactions as possible and cannot run out of gas.** Both publishers (Java
 `WorkflowPublisher` / `SequencerDeployer.publish`, JavaScript `publishWorkflow`) work the same way:
 
-1. Every transaction is **estimated first** (`eth_estimateGas`). A revert, e.g. `Only owner`, is reported with
+1. Every transaction is **estimated first** (`eth_estimateGas`). A revert, e.g. `OwnableUnauthorizedAccount` (not the owner), is reported with
    its reason before anything is sent.
 2. If estimate + 20 % margin fits into the **gas budget**, the complete workflow goes into **one**
    `defineWorkflow` transaction. The budget is 90 % of the current block gas limit, or set explicitly.
@@ -275,8 +290,13 @@ The frontend needs no product knowledge. It renders the XML:
    (`actual`/`value`/`satisfied` and the description as text) and `seq:param`.
 5. **Inputs:** prefill them with `seq:param/@value`. For `reference="true"` show the reference only and
    send `{"evmstate:call": "<call>"}` as the argument.
-6. **Send:** `POST {base-path}/calldata` with `to` = `@target`, `transact` = `seq:step/@transact` and the
-   arguments, then let the wallet send `{to, data}`. The calldata endpoint is **off by default** for security
+6. **Send:** `POST {base-path}/calldata` with `to` = `seq:step/@target` (the product, or another contract for
+   steps with `evmstate:target`, e.g. a payment contract), `transact` = `seq:step/@transact` and the
+   arguments, then let the wallet send `{to, data}`. References are read on `to` unless they name the
+   contract with `"at"`: send `{"evmstate:call": "<call>", "at": "<address>"}` with the product address
+   (`seq:sequencerResult/@target`), or the step target for parameters with `on="target"`. If `seq:step/@target`
+   is empty, the other contract could not be read (or the address has no code) and the step is not enabled; never
+   fall back to the product then. The calldata endpoint is **off by default** for security
    reasons. Either switch it on (`sequencer.api.calldata-enabled=true`), implement your own endpoint with the
    `TransactionEncoder` bean (e.g. with your own authorization), or encode the transaction in the frontend
    (e.g. ethers) from `transact` and the arguments.
@@ -302,6 +322,86 @@ const xml = await sequencer.evaluateXml(address, userAddress, false);
 
 // or via a registry:  const sequencerAddress = await registry.sequencerOf(address);
 ```
+
+## 8. Changing a published workflow (admin)
+
+Workflows can be changed after publishing, by the sequencer owner only.
+
+| Change | How | Transactions |
+|---|---|---|
+| API endpoint of one step, e.g. the backend endpoint got an additional **required** parameter | `setStepApi(workflowId, stepId, api)`, the step is addressed by its id | one small transaction (about 0.3 M gas) |
+| anything else: states, roles, steps, transaction parameters, guards | write the complete definition again (`defineWorkflow`, same id) | usually one |
+
+```java
+// Java (evm-contract-sequencer-contracts)
+WorkflowDefinition.Api api = WorkflowXmlParser.parseApi("""
+        <wf:api method="POST" url="/api/onboarding/{target}/investors/{caller}/subscription-requests">
+          <wf:param type="uint256" name="notional" required="true"/>
+          <wf:param type="string" name="taxId" required="true"/>
+        </wf:api>""", "subscribe");
+deployer.publisher().updateStepApi(sequencerAddress, "smart-bond", "subscribe", api);   // null removes the API endpoint
+```
+
+```js
+// JavaScript (npm package)
+await updateStepApi(sequencer, "smart-bond", "subscribe", loadWorkflow(file).steps.find((s) => s.id === "subscribe").api);
+```
+
+**Reading what is published** works with view calls only (no event logs):
+
+| View | Returns |
+|---|---|
+| `getStepApi(workflowId, stepId)` | the complete API endpoint of a step in the format `setStepApi` takes (parameters with source, `arg`, constant, reference, required). Load, edit, write back. |
+| `describeWorkflow(workflowId)` | states, roles and step ids (`describe(target)` does the same for a bound product) |
+| `workflowVersion(workflowId)` | number of definition changes and the block of the last change |
+| `evaluate(product, caller)` | the steps offered in the product's current state |
+
+In Java, `OnChainDefinitions.api(sequencer.getStepApi(id, step).send())` turns the result into the
+`WorkflowDefinition.Api` model. Complete workflows are published from their XML files; the sequencer does not
+offer a view that returns a complete definition, because it would exceed the EIP-170 size limit.
+
+**Admin UI.** `sequencer-demo` contains `admin.html`:
+- **Workflow:** version, block of the last change, states; with a product address, its current state and the
+  steps offered there are highlighted.
+- **Steps:** select a step to load its API endpoint from the chain (`getStepApi`) and edit it in a form
+  (parameters with source and *required* flag); saving sends one `setStepApi` transaction.
+- **Complete workflow:** load or paste a workflow XML file, validate it and publish it (`defineWorkflow`).
+
+![Admin UI](images/admin-ui.png)
+
+In the demo, the backend signs with the development key of the sequencer owner. In a real application the
+owner signs in its own wallet, ideally a multisig or a timelock, and the backend never holds the key.
+
+**Required parameters.** `required="true"` marks mandatory API parameters (transaction parameters are always
+required). The XML carries `required="true"`; frontends must not send the API call without a value
+(the demo frontend marks such fields with `*`).
+
+## 9. Security notes
+
+**A matching workflow does not make a contract genuine.** With a codehash binding, the sequencer serves every
+contract with that runtime code. Anybody can create another EIP-1167 clone of your implementation (or deploy
+the same code) and initialize it with own values, e.g. a fake settlement token. The sequencer then evaluates
+this contract like a genuine product and returns the usual steps.
+
+This is harmless for the sequencer itself: it only reads (staticcalls) and changes nothing. But a frontend
+must not conclude from a valid sequencer response that an address is one of your products. Before it shows
+an address as a product, or lets a user sign a transaction against it, it checks the origin separately, for
+example:
+
+- the factory: `factory.isBond(address)` in the demo, or an equivalent registry of created instances;
+- the sequencer registry: an explicit per-target assignment (`SequencerRegistry.setSequencer`) instead of the
+  default;
+- an allowlist in the backend, e.g. built from the factory's creation events or `bondAt(i)`.
+
+`bindContract` (binding one address) avoids the problem for single contracts, but not for clones created by a
+factory, which have to be bound by codehash.
+
+**Steps on other contracts.** With `evmstate:target`, users sign transactions against an address that the
+product returns (e.g. `paymentContract()`). The origin check above therefore also covers these steps: a fake
+product can name any contract. Optionally keep an allowlist of the payment contracts you accept.
+
+**Ownership.** Sequencer, registry and factory use `Ownable2Step` (see section 4). Whoever owns the sequencer
+decides which steps, guards and API URLs all frontends see, so keep the key in a multisig or timelock.
 
 ## Notes
 

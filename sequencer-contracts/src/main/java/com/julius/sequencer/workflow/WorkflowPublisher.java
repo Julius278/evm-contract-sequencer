@@ -31,7 +31,7 @@ import com.julius.sequencer.workflow.WorkflowDefinition.Step;
  * Writes a workflow definition to a ContractSequencer with as few transactions as possible, without running
  * out of gas:
  * <ol>
- * <li>Every transaction is estimated first (eth_estimateGas). A revert, e.g. "Only owner", is reported with
+ * <li>Every transaction is estimated first (eth_estimateGas). A revert, e.g. OwnableUnauthorizedAccount (not the owner), is reported with
  * its reason before anything is sent.</li>
  * <li>As long as the estimate fits into the gas budget, the complete workflow goes into one defineWorkflow
  * transaction. Otherwise each transaction takes as many of the remaining steps as fit (binary search over
@@ -51,6 +51,9 @@ public class WorkflowPublisher {
 	public static final int GAS_MARGIN_PERCENT = 20;
 	/** Share of the block gas limit one publication transaction may use at most (default budget). */
 	public static final int MAX_BLOCK_SHARE_PERCENT = 90;
+
+	/** Selector of OwnableUnauthorizedAccount(address), the error of Ownable2Step's onlyOwner. */
+	private static final String OWNABLE_UNAUTHORIZED = "0x118cdaa7";
 
 	private final Web3j web3j;
 	private final TransactionManager transactionManager;
@@ -182,9 +185,21 @@ public class WorkflowPublisher {
 		}
 		String message = String.valueOf(response.getError().getMessage());
 		if (message.toLowerCase().contains("revert")) {
-			throw new IllegalStateException("Workflow '" + workflowId + "': " + function + " would revert: " + message);
+			throw new IllegalStateException("Workflow '" + workflowId + "': " + function + " would revert: " + message
+					+ customError(message, response.getError().getData()));
 		}
 		return null; // e.g. "gas required exceeds allowance", "Transaction ran out of gas"
+	}
+
+	/**
+	 * Names the Ownable2Step error for nodes that only report the revert data (in the error data or in the
+	 * message, e.g. "unrecognized custom error (return data: 0x118cdaa7...)").
+	 */
+	private static String customError(String message, String data) {
+		if (message.contains(OWNABLE_UNAUTHORIZED) || (data != null && data.startsWith(OWNABLE_UNAUTHORIZED))) {
+			return " (OwnableUnauthorizedAccount: not the owner)";
+		}
+		return data != null && data.startsWith("0x") && !message.contains(data) ? " (revert data " + data + ")" : "";
 	}
 
 	private TransactionReceipt send(String to, String data, BigInteger gasLimit) throws Exception {
@@ -210,30 +225,57 @@ public class WorkflowPublisher {
 	}
 
 	static ContractSequencer.StepInput toContract(WorkflowDefinition wf, Step step) {
-		WorkflowDefinition.Api api = step.api();
-		ContractSequencer.ApiInput apiInput = api == null
-				? new ContractSequencer.ApiInput("", "", "", List.of())
-				: new ContractSequencer.ApiInput(api.method(), api.url(), api.description(),
-						api.params().stream().map(WorkflowPublisher::toContract).toList());
+		ContractSequencer.ApiInput apiInput = toContract(step.api());
 		return new ContractSequencer.StepInput(step.id(), step.label(), step.transact(), wf.fromStateMask(step),
 				BigInteger.valueOf(wf.stateIndex(step.to())), wf.roleMask(step), step.optional(),
 				step.params().stream().map(WorkflowPublisher::toContract).toList(),
-				step.guards().stream().map(WorkflowPublisher::toContract).toList(), apiInput);
+				step.guards().stream().map(WorkflowPublisher::toContract).toList(), apiInput,
+				step.targetCall() != null ? EvmCall.parse(step.targetCall()).selector() : new byte[4],
+				step.targetCall() != null ? step.targetCall() : "");
+	}
+
+	/** null = no API endpoint (empty method). */
+	static ContractSequencer.ApiInput toContract(WorkflowDefinition.Api api) {
+		return api == null
+				? new ContractSequencer.ApiInput("", "", "", List.of())
+				: new ContractSequencer.ApiInput(api.method(), api.url(), api.description(),
+						api.params().stream().map(WorkflowPublisher::toContract).toList());
+	}
+
+	/**
+	 * Replaces the API endpoint of one step (setStepApi), e.g. after the backend endpoint got an additional
+	 * required parameter. null removes the API endpoint. Estimated first, sent with estimate + margin as gas limit.
+	 */
+	public TransactionReceipt updateStepApi(String sequencerAddress, String workflowId, String stepId, WorkflowDefinition.Api api)
+			throws Exception {
+		Function function = new Function("setStepApi",
+				List.of(new Utf8String(workflowId), new Utf8String(stepId), toContract(api)), List.of());
+		String data = FunctionEncoder.encode(function);
+		BigInteger estimate = estimate(sequencerAddress, data, "setStepApi(" + stepId + ")", workflowId);
+		if (estimate == null) {
+			throw new IllegalStateException("Workflow '" + workflowId + "': setStepApi(" + stepId + ") cannot be estimated");
+		}
+		TransactionReceipt receipt = send(sequencerAddress, data, withMargin(estimate));
+		LOG.log(System.Logger.Level.INFO, "Workflow ''{0}'': API endpoint of step ''{1}'' replaced, gas used {2}",
+				workflowId, stepId, receipt.getGasUsed());
+		return receipt;
 	}
 
 	static ContractSequencer.Condition toContract(Condition c) {
 		return new ContractSequencer.Condition(EvmCall.parse(c.call()).selector(),
 				BigInteger.valueOf(c.argKind().ordinal()), c.arg(), BigInteger.valueOf(c.op().ordinal()),
-				BigInteger.valueOf(c.operandKind().ordinal()), c.operand(), c.call(), c.description());
+				BigInteger.valueOf(c.operandKind().ordinal()), c.operand(), c.call(), c.description(), c.onTarget());
 	}
 
 	static ContractSequencer.Param toContract(Param p) {
-		SourceKind kind = p.call() != null ? SourceKind.READ : p.constant() != null ? SourceKind.CONSTANT : SourceKind.NONE;
+		SourceKind kind = p.call() != null ? SourceKind.READ : Param.SELF.equals(p.constant()) ? SourceKind.SELF
+				: p.constant() != null ? SourceKind.CONSTANT : SourceKind.NONE;
 		byte[] selector = p.call() != null ? EvmCall.parse(p.call()).selector() : new byte[4];
-		byte[] constant = p.constant() != null
+		byte[] constant = kind == SourceKind.CONSTANT
 				? Numeric.hexStringToByteArray(FunctionEncoder.encodeConstructor(List.of(CalldataEncoder.toType(p.type(), p.constant()))))
 				: new byte[0];
 		return new ContractSequencer.Param(p.type(), p.name(), p.description(), BigInteger.valueOf(kind.ordinal()), selector,
-				BigInteger.valueOf(p.argKind().ordinal()), p.arg(), p.call() != null ? p.call() : "", constant, p.byReference());
+				BigInteger.valueOf(p.argKind().ordinal()), p.arg(), p.call() != null ? p.call() : "", constant, p.byReference(),
+				p.required(), p.onTarget());
 	}
 }

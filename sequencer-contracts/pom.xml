@@ -35,13 +35,18 @@
 			<resource>
 				<directory>src/main/resources</directory>
 			</resource>
-			<!-- the Solidity sources are shipped in the jar (classpath: solidity/*.sol) -->
+			<!-- the Solidity sources are shipped in the jar (classpath: solidity/*.sol, plus the OpenZeppelin files
+				they import under solidity/@openzeppelin/...) -->
 			<resource>
 				<directory>contracts</directory>
 				<targetPath>solidity</targetPath>
 				<includes>
 					<include>*.sol</include>
 				</includes>
+			</resource>
+			<resource>
+				<directory>vendor</directory>
+				<targetPath>solidity</targetPath>
 			</resource>
 		</resources>
 		<plugins>
@@ -62,6 +67,13 @@
 									<directory>${basedir}/contracts</directory>
 									<includes>
 										<include>*.sol</include>
+									</includes>
+								</resource>
+								<!-- OpenZeppelin Ownable2Step (copied from @openzeppelin/contracts 5.1.0, this build runs no npm) -->
+								<resource>
+									<directory>${basedir}/vendor</directory>
+									<includes>
+										<include>**/*.sol</include>
 									</includes>
 								</resource>
 							</resources>
@@ -85,6 +97,9 @@
 							<include>*.sol</include>
 						</includes>
 					</soliditySourceFiles>
+					<pathPrefixes>
+						<pathPrefix>@openzeppelin=./@openzeppelin</pathPrefix>
+					</pathPrefixes>
 				</configuration>
 			</plugin>
 			<plugin>

@@ -2,18 +2,22 @@
 //   loadWorkflow(file)                 parses and validates a workflow definition (same rules as the Java WorkflowXmlParser)
 //   publishWorkflow(sequencer, wf)     writes it to a ContractSequencer with as few transactions as fit into the
 //                                      gas budget, usually one (ethers v6 contract with owner signer)
+//   updateStepApi(sequencer, id, step, api)  replaces the API endpoint of one step (setStepApi);
+//                                            sequencer.getStepApi(id, step) reads the current one
 // The definitions are deployment data: after publishing, the sequencer contract is the only source of the workflow.
 const fs = require("fs");
 const { XMLParser } = require("fast-xml-parser");
 const { ethers } = require("ethers");
 
-const ArgKind = { None: 0, Caller: 1, Constant: 2 };
+const ArgKind = { None: 0, Caller: 1, Constant: 2, Self: 3, ProductRead: 4 };
 const Op = { eq: 0, neq: 1, gt: 2, gte: 3, lt: 4, lte: 5 };
 const OperandKind = { Constant: 0, Caller: 1, Now: 2 };
-const SourceKind = { None: 0, Constant: 1, Read: 2 };
+const SourceKind = { None: 0, Constant: 1, Read: 2, Self: 3 };
 
 const ARRAYS = new Set(["wf:value", "wf:role", "wf:step", "wf:param", "wf:guard"]);
 const NO_API = { method: "", url: "", description: "", params: [] };
+/** 32-byte return types a view may have when its result is used as argument or step target. */
+const WORD = /^(u?int\d*|bytes32|address|bool)$/;
 
 function parseCall(call) {
   const m = /^(\w+)\(([^()]*)\)\(([^()]*)\)$/.exec(call || "");
@@ -31,16 +35,34 @@ function parseOperand(value) {
   return { kind: OperandKind.Constant, value: BigInt(value) };
 }
 
+/**
+ * arg: "$caller", "$self" (the product address), a constant, or the evmstate:call of a view without arguments
+ * on the product whose 32-byte result is passed, e.g. arg="currentTransferId()(uint256)". A definition read back
+ * from the chain keeps only the selector of that view: arg="selector:0x..." (written by the Java WorkflowXmlWriter).
+ */
 function parseArg(node, call, inputs) {
   let argKind = ArgKind.None;
   let arg = 0n;
   if (node["@_arg"] !== undefined) {
     if (inputs.length !== 1) throw new Error(`arg given but ${call} takes no argument`);
-    if (node["@_arg"] === "$caller") {
+    const value = String(node["@_arg"]);
+    if (value === "$caller") {
       argKind = ArgKind.Caller;
+    } else if (value === "$self") {
+      argKind = ArgKind.Self;
+    } else if (/^selector:0x[0-9a-fA-F]{8}$/.test(value)) {
+      argKind = ArgKind.ProductRead;
+      arg = BigInt(value.slice(9));
+    } else if (value.includes("(")) {
+      const read = parseCall(value);
+      if (read.inputs.length !== 0 || read.outputs.length !== 1 || !WORD.test(read.outputs[0])) {
+        throw new Error(`arg ${value} of ${call}: must be a view without arguments returning one 32-byte value`);
+      }
+      argKind = ArgKind.ProductRead;
+      arg = BigInt(read.selector);
     } else {
       argKind = ArgKind.Constant;
-      arg = BigInt(node["@_arg"]);
+      arg = BigInt(value);
     }
   } else if (inputs.length !== 0) {
     throw new Error(`${call} needs an arg attribute`);
@@ -52,7 +74,9 @@ function parseParam(node) {
   const param = {
     paramType: node["@_type"], name: node["@_name"], description: node["@_description"] || "",
     sourceKind: SourceKind.None, selector: "0x00000000", argKind: ArgKind.None, arg: 0n, call: "", constantValue: "0x",
-    byReference: node["@_reference"] === "true"
+    byReference: node["@_reference"] === "true",
+    required: node["@_required"] === "true",
+    onTarget: parseOn(node)
   };
   const call = node["@_evmstate:call"];
   if (call !== undefined) {
@@ -66,6 +90,11 @@ function parseParam(node) {
     }
   } else if (param.byReference) {
     throw new Error(`Parameter ${param.name}: reference="true" needs an evmstate:call`);
+  } else if (param.onTarget) {
+    throw new Error(`Parameter ${param.name}: on="target" needs an evmstate:call`);
+  } else if (node["@_value"] === "$self") {
+    if (param.paramType !== "address") throw new Error(`Parameter ${param.name}: value="$self" needs type address`);
+    param.sourceKind = SourceKind.Self;
   } else if (node["@_value"] !== undefined) {
     param.sourceKind = SourceKind.Constant;
     param.constantValue = ethers.AbiCoder.defaultAbiCoder().encode([param.paramType], [node["@_value"]]);
@@ -89,6 +118,13 @@ function parseApi(node, stepId) {
   return { method, url, description: node["@_description"] || "", params };
 }
 
+/** on="target": read on the step's target contract (evmstate:target of the step) instead of the product. */
+function parseOn(node) {
+  const on = node["@_on"];
+  if (on !== undefined && on !== "product" && on !== "target") throw new Error(`on must be product or target, got ${on}`);
+  return on === "target";
+}
+
 function parseCondition(node) {
   const call = node["@_evmstate:call"];
   const { selector, inputs } = parseCall(call);
@@ -99,8 +135,20 @@ function parseCondition(node) {
   return {
     selector, argKind, arg, op,
     operandKind: operand.kind, operand: operand.value,
-    call, description: node["@_description"] || ""
+    call, description: node["@_description"] || "",
+    onTarget: parseOn(node)
   };
+}
+
+/** evmstate:target of a step: view without arguments on the product returning the contract to send the step to. */
+function parseTarget(node) {
+  const targetCall = node["@_evmstate:target"];
+  if (targetCall === undefined) return { targetSelector: "0x00000000", targetCall: "" };
+  const { selector, inputs, outputs } = parseCall(targetCall);
+  if (inputs.length !== 0 || outputs.join(",") !== "address") {
+    throw new Error(`Step ${node["@_id"]}: evmstate:target ${targetCall} must be a view without arguments returning address`);
+  }
+  return { targetSelector: selector, targetCall };
 }
 
 /** @param file path of a workflow XML file */
@@ -123,7 +171,11 @@ function parseWorkflow(xml) {
     if (!s) throw new Error(`Unknown state ${name}`);
     return s.index;
   };
-  const roles = ((wf["wf:roles"] || {})["wf:role"] || []).map((r) => ({ name: r["@_name"], condition: parseCondition(r) }));
+  const roles = ((wf["wf:roles"] || {})["wf:role"] || []).map((r) => {
+    const condition = parseCondition(r);
+    if (condition.onTarget) throw new Error(`Role ${r["@_name"]}: roles are read on the product, on="target" is not possible`);
+    return { name: r["@_name"], condition };
+  });
   const roleIndex = (name) => {
     const i = roles.findIndex((r) => r.name === name);
     if (i < 0) throw new Error(`Unknown role ${name}`);
@@ -133,15 +185,19 @@ function parseWorkflow(xml) {
     id: s["@_id"],
     label: s["@_label"] || s["@_id"],
     transact: s["@_transact"],
-    params: (s["wf:param"] || []).map(parseParam),
+    // transaction parameters are always required (ABI)
+    params: (s["wf:param"] || []).map((p) => ({ ...parseParam(p), required: true })),
     fromStateMask: s["@_from"].split(/\s+/).reduce((m, n) => m | (1n << BigInt(stateIndex(n))), 0n),
     toState: stateIndex(s["@_to"]),
     roleMask: (s["@_roles"] ? s["@_roles"].split(/\s+/) : []).reduce((m, n) => m | (1n << BigInt(roleIndex(n))), 0n),
     optional: s["@_optional"] === "true",
     guards: (s["wf:guard"] || []).map(parseCondition),
-    api: s["wf:api"] ? parseApi(s["wf:api"], s["@_id"]) : null
+    api: s["wf:api"] ? parseApi(s["wf:api"], s["@_id"]) : null,
+    ...parseTarget(s)
   }));
   for (const s of steps) {
+    const onTarget = [...s.params, ...s.guards, ...(s.api ? s.api.params : [])].some((x) => x.onTarget);
+    if (onTarget && !s.targetCall) throw new Error(`Step ${s.id}: on="target" needs evmstate:target on the step`);
     const m = /^\w+\(([^()]*)\)$/.exec(s.transact || "");
     if (!m) throw new Error(`Invalid transact "${s.transact}"`);
     const types = m[1] ? m[1].split(",") : [];
@@ -179,26 +235,31 @@ function toWorkflowInput(wf, steps = wf.steps) {
 function toStepInput(s) {
   return {
     id: s.id, label: s.label, transact: s.transact, fromStateMask: s.fromStateMask, toState: s.toState,
-    roleMask: s.roleMask, optional: s.optional, params: s.params, guards: s.guards, api: s.api || NO_API
+    roleMask: s.roleMask, optional: s.optional, params: s.params, guards: s.guards, api: s.api || NO_API,
+    targetSelector: s.targetSelector || "0x00000000", targetCall: s.targetCall || ""
   };
 }
 
 /** Revert reason of a failed call/estimate (ethers v6 or Hardhat provider), null if it is not a revert (e.g. out of gas). */
-function revertReason(e) {
+function revertReason(e, contractInterface) {
   if (e.reason) return e.reason;
   if (e.revert?.args?.length) return String(e.revert.args[0]);
   const data = typeof e.data === "string" ? e.data : e.info?.error?.data;
   if (typeof data === "string" && data.startsWith("0x08c379a0")) {
     return ethers.AbiCoder.defaultAbiCoder().decode(["string"], "0x" + data.slice(10))[0];
   }
-  if (typeof data === "string" && data.length > 2) return `custom error ${data.slice(0, 10)}`;
+  if (typeof data === "string" && data.length > 2) {
+    // custom error of the contract, e.g. OwnableUnauthorizedAccount(0x...) from Ownable2Step
+    const error = contractInterface?.parseError(data);
+    return error ? `${error.name}(${error.args.map(String).join(", ")})` : `custom error ${data.slice(0, 10)}`;
+  }
   const message = String(e.shortMessage || e.message || "");
   return /revert/i.test(message) ? message : null;
 }
 
 /**
  * Writes the workflow to the sequencer with as few transactions as possible, without running out of gas:
- *  - every transaction is estimated first; a revert (e.g. "Only owner") is reported before anything is sent,
+ *  - every transaction is estimated first; a revert (e.g. OwnableUnauthorizedAccount) is reported before anything is sent,
  *  - as long as it fits into the gas budget, everything goes into one defineWorkflow transaction; otherwise
  *    each transaction takes as many of the remaining steps as fit (defineWorkflow, then addSteps),
  *  - each transaction is sent with the estimate plus gasMarginPercent as gas limit (which must fit into the budget).
@@ -221,7 +282,7 @@ async function publishWorkflow(sequencer, wf, { maxStepsPerTransaction = Infinit
     try {
       estimate = await sequencer[name].estimateGas(...args);
     } catch (e) {
-      const reason = revertReason(e);
+      const reason = revertReason(e, sequencer.interface);
       if (reason) throw new Error(`Workflow '${wf.id}': ${name} would revert: ${reason}`);
       // otherwise the node could not estimate it within its limits: too much gas
     }
@@ -265,4 +326,28 @@ async function publishWorkflow(sequencer, wf, { maxStepsPerTransaction = Infinit
   return receipts;
 }
 
-module.exports = { loadWorkflow, parseWorkflow, publishWorkflow, toWorkflowInput, parseCall, ArgKind, Op, OperandKind, SourceKind };
+/**
+ * Replaces the API endpoint of one step on chain (setStepApi), e.g. after the backend endpoint got an additional
+ * required parameter. api: the step's api from loadWorkflow (or null to remove the API endpoint).
+ * The transaction is estimated first and sent with estimate + gasMarginPercent as gas limit. Reads with
+ * on="target" in the api need a step with evmstate:target (the contract rejects them otherwise).
+ */
+async function updateStepApi(sequencer, workflowId, stepId, api, { gasMarginPercent = 20 } = {}) {
+  const input = api || NO_API;
+  let estimate;
+  try {
+    estimate = await sequencer.setStepApi.estimateGas(workflowId, stepId, input);
+  } catch (e) {
+    const reason = revertReason(e, sequencer.interface);
+    if (reason) throw new Error(`Workflow '${workflowId}': setStepApi(${stepId}) would revert: ${reason}`);
+    // not a revert: e.g. the node is not reachable or could not estimate within its limits
+    throw new Error(`Workflow '${workflowId}': setStepApi(${stepId}) could not be estimated: ${e.shortMessage || e.message}`, { cause: e });
+  }
+  const gasLimit = (estimate * BigInt(100 + gasMarginPercent)) / 100n;
+  return (await sequencer.setStepApi(workflowId, stepId, input, { gasLimit })).wait();
+}
+
+module.exports = {
+  loadWorkflow, parseWorkflow, publishWorkflow, updateStepApi, toWorkflowInput, parseCall,
+  ArgKind, Op, OperandKind, SourceKind
+};

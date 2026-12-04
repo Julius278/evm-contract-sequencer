@@ -5,9 +5,10 @@ pragma solidity ^0.8.20;
  * Origin / provenance:
  *   Own implementation for this repository (no copied code). Creates EIP-1167 clones of SmartBond.sol
  *   (which is based on SmartBondContract.sol from finmath-smart-derivative-contract, see the note there)
- *   with OpenZeppelin Clones (MIT, from the npm package @openzeppelin/contracts).
+ *   with OpenZeppelin Clones and Ownable2Step (MIT, from the npm package @openzeppelin/contracts).
  */
 
+import "@openzeppelin/contracts/access/Ownable2Step.sol";
 import "@openzeppelin/contracts/proxy/Clones.sol";
 import "./SmartBond.sol";
 import "evm-contract-sequencer/contracts/ISequencerReference.sol";
@@ -22,12 +23,11 @@ import "evm-contract-sequencer/contracts/ISequencerReference.sol";
  * below the EIP-170 size limit (embedding the SmartBond creation code would exceed it) and gives all
  * bonds the same runtime codehash, which is bound once to the "smart-bond" workflow in the sequencer.
  */
-contract SmartBondFactory is ISequencerReference {
+contract SmartBondFactory is ISequencerReference, Ownable2Step {
 
     event BondCreated(address indexed bond, address indexed issuer, string securityId);
     event SequencerUpdated(address indexed previousSequencer, address indexed newSequencer);
 
-    address public owner;
     address public override sequencer;
     address public immutable settlementToken;
     address public immutable bondImplementation;
@@ -35,18 +35,20 @@ contract SmartBondFactory is ISequencerReference {
     address[] private bonds;
     mapping(address => bool) public isBond;
 
-    modifier onlyOwner() {
-        require(msg.sender == owner, "Only owner");
-        _;
-    }
-
-    constructor(address _sequencer, address _settlementToken, address _bondImplementation) {
+    /// @dev Ownership changes in two steps (transferOwnership, then acceptOwnership by the new owner).
+    constructor(address _sequencer, address _settlementToken, address _bondImplementation) Ownable(msg.sender) {
         require(_settlementToken != address(0) && _bondImplementation != address(0), "Token and implementation required");
-        owner = msg.sender;
         sequencer = _sequencer;
         settlementToken = _settlementToken;
         bondImplementation = _bondImplementation;
         emit SequencerUpdated(address(0), _sequencer);
+    }
+
+    /// @dev Disabled: without an owner the sequencer reference would be frozen for good, in one transaction
+    /// and without the second step that protects transferOwnership. Ownable2Step alone would allow it as a way
+    /// to freeze the factory. Remove this override if freezing is wanted.
+    function renounceOwnership() public view override onlyOwner {
+        revert("Renouncing disabled");
     }
 
     function setSequencer(address _sequencer) external onlyOwner {

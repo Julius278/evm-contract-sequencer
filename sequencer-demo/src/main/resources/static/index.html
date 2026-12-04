@@ -71,7 +71,7 @@
 <body>
 <main>
   <h1>Contract Sequencer</h1>
-  <p class="sub">Shows what the product contract allows next. Everything below is rendered from the XML the product's sequencer returns on chain.</p>
+  <p class="sub">Shows what the product contract allows next. Everything below is rendered from the XML the product's sequencer returns on chain. <a href="admin.html">Admin</a></p>
 
   <section class="panel">
     <h2>Product</h2>
@@ -245,12 +245,13 @@
     const params = children(s, "param").map((p, k) => {
       const source = call(p);
       const reference = attr(p, "reference") === "true";
-      const hint = [p.textContent, reference ? `reference: read from the product (${source}) when the transaction is built`
+      const from = attr(p, "on") === "target" ? "the step target" : "the product";
+      const hint = [p.textContent, reference ? `reference: read from ${from} (${source}) when the transaction is built`
         : source ? `suggested by ${source}` : attr(p, "value") !== null ? "suggested by the workflow" : ""].filter(Boolean).join(" · ");
       const input = reference
         ? `<input id="p-${i}-${k}" class="ref" value="→ ${esc(source)}" disabled>`
         : `<input id="p-${i}-${k}" value="${esc(attr(p, "value") ?? "")}">`;
-      return `<label for="p-${i}-${k}">${esc(attr(p, "name"))} <code>${esc(attr(p, "type"))}</code></label>
+      return `<label for="p-${i}-${k}">${esc(attr(p, "name"))}${attr(p, "required") === "true" ? " *" : ""} <code>${esc(attr(p, "type"))}</code></label>
         ${input}
         ${hint ? `<div class="hint">${esc(hint)}</div>` : ""}`;
     }).join("");
@@ -258,6 +259,7 @@
     return `<div class="step ${attr(s, "next") === "true" ? "next" : ""} ${enabled ? "" : "disabled"}">
       <div class="step-head"><span class="step-title">${esc(attr(s, "label"))}</span><span>${flags}</span></div>
       <div class="mono" style="margin-top:4px">${esc(attr(s, "transact"))} → ${esc(attr(s, "to"))}</div>
+      ${attr(s, "evmstate:target") !== null ? `<div class="mono hint">sent to ${esc(attr(s, "target") || "(not readable)")} = ${esc(attr(s, "evmstate:target"))}</div>` : ""}
       ${guards ? `<ul class="guards">${guards}</ul>` : ""}
       ${params ? `<div class="params">${params}</div>` : ""}
       <div class="row" style="margin-top:10px">
@@ -276,7 +278,7 @@
     const params = children(api, "param").map((p, k) => {
       const source = call(p);
       const hint = [p.textContent, source ? `suggested by ${source}` : ""].filter(Boolean).join(" · ");
-      return `<label for="a-${i}-${k}">${esc(attr(p, "name"))} <code>${esc(attr(p, "type"))}</code></label>
+      return `<label for="a-${i}-${k}">${esc(attr(p, "name"))}${attr(p, "required") === "true" ? " *" : ""} <code>${esc(attr(p, "type"))}</code></label>
         <input id="a-${i}-${k}" value="${esc(attr(p, "value") ?? "")}">
         ${hint ? `<div class="hint">${esc(hint)}</div>` : ""}`;
     }).join("");
@@ -295,18 +297,30 @@
     return attr(api, "url").replace(/\{([^}]*)\}/g, (m, name) => (name in known ? encodeURIComponent(known[name]) : m));
   }
 
+  /**
+   * Contract the step is sent to: the product, or another contract (evmstate:target, e.g. a payment contract).
+   * A step with evmstate:target and target="" has no readable target: never fall back to the product then.
+   */
+  function stepTarget(root, s) {
+    if (!s.hasAttributeNS(EVMSTATE, "target")) return attr(s, "target") || attr(root, "target");
+    if (!attr(s, "target")) throw new Error(`target ${s.getAttributeNS(EVMSTATE, "target")} is not readable on the product`);
+    return attr(s, "target");
+  }
+
   function bind(root, s, i) {
-    // references are passed as such and resolved on the product when the transaction is encoded
+    // references are passed as such and resolved when the transaction is encoded, on the contract they belong to
     const args = () => children(s, "param").map((p, k) => (attr(p, "reference") === "true"
-      ? { "evmstate:call": call(p) } : $(`p-${i}-${k}`).value));
+      ? { "evmstate:call": call(p), at: attr(p, "on") === "target" ? stepTarget(root, s) : attr(root, "target") }
+      : $(`p-${i}-${k}`).value));
     const out = $(`msg-${i}`);
     const exec = document.querySelector(`[data-exec="${i}"]`);
     if (exec) exec.onclick = async () => {
-      exec.disabled = true;
-      msg(out, "sending…");
       try {
+        const to = stepTarget(root, s);
+        exec.disabled = true;
+        msg(out, "sending…");
         const r = await json("/api/demo/transactions", { method: "POST", body: JSON.stringify({
-          account: accountName(attr(root, "caller")), to: attr(root, "target"), transact: attr(s, "transact"), args: args() }) });
+          account: accountName(attr(root, "caller")), to, transact: attr(s, "transact"), args: args() }) });
         msg(out, `tx ${r.transactionHash}`);
         await ask();
       } catch (e) { msg(out, e.message, true); exec.disabled = false; }
@@ -316,7 +330,16 @@
       const api = children(s, "api")[0];
       const out = $(`api-msg-${i}`);
       const values = {};
-      children(api, "param").forEach((p, k) => { values[attr(p, "name")] = $(`a-${i}-${k}`).value; });
+      const missing = [];
+      children(api, "param").forEach((p, k) => {
+        const value = $(`a-${i}-${k}`).value;
+        if (attr(p, "required") === "true" && value.trim() === "") missing.push(attr(p, "name"));
+        values[attr(p, "name")] = value;
+      });
+      if (missing.length) {
+        msg(out, `required: ${missing.join(", ")}`, true);
+        return;
+      }
       const url = apiUrl(root, api, values);
       const pathParams = [...attr(api, "url").matchAll(/\{([^}]*)\}/g)].map((m) => m[1]);
       const payload = Object.fromEntries(Object.entries(values).filter(([name]) => !pathParams.includes(name)));
@@ -333,8 +356,9 @@
     };
     document.querySelector(`[data-calldata="${i}"]`).onclick = async () => {
       try {
-        const r = await json("/api/calldata", { method: "POST", body: JSON.stringify({ to: attr(root, "target"), transact: attr(s, "transact"), args: args() }) });
-        msg(out, `to:   ${attr(root, "target")}\ndata: ${r.data}`);
+        const to = stepTarget(root, s);
+        const r = await json("/api/calldata", { method: "POST", body: JSON.stringify({ to, transact: attr(s, "transact"), args: args() }) });
+        msg(out, `to:   ${to}\ndata: ${r.data}`);
       } catch (e) { msg(out, e.message, true); }
     };
   }

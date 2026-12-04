@@ -93,8 +93,18 @@ The definition is published with as few transactions as possible, usually **one*
 complete workflow). The publishers estimate the gas first and split large workflows automatically
 (`addSteps`), so they cannot run out of gas.
 
+Steps can be sent to **another contract** than the product, e.g. an external payment contract for delivery
+versus payment: `evmstate:target="paymentContract()(address)"` on the step, `on="target"` for guards and
+parameters read there, and arguments read on the product (`arg="currentTransferId()(uint256)"`). The result
+names the contract of every step (`<seq:step target="0x…">`).
+
 A step can additionally offer an **API endpoint** (`<wf:api method url>` with its own parameters), e.g. an
 issuer's onboarding API. It appears as `<seq:api>` in the XML and is called by the frontend.
+
+Published workflows can be changed by the sequencer owner: the API endpoint of a single step with `setStepApi`
+(e.g. an additional required parameter), everything else by publishing the workflow XML again. The current API
+endpoint of a step, the workflow description and its version are read with views (`getStepApi`,
+`describeWorkflow`, `workflowVersion`); no event logs are needed. The demo has an admin UI for this (`admin.html`).
 
 Full format: [`skills/sequencer-workflow-xml/references/workflow-format.md`](skills/sequencer-workflow-xml/references/workflow-format.md).
 Examples: [`sequencer-demo/workflows`](sequencer-demo/workflows).
@@ -133,7 +143,7 @@ Prerequisites: Java 21, Maven, Node.js/npm. Built with Spring Boot 4.2 and web3j
 ```bash
 mvn install                                   # all modules (the demo runs npm install itself)
 cd sequencer-demo
-npm test                                      # Hardhat: product, sequencer, XML rendering, contract sizes (44 tests)
+npm test                                      # Hardhat: product, sequencer, XML rendering, contract sizes (47 tests)
 npm run node                                  # local chain (separate terminal)
 npm run deploy:demo                           # deployment -> sequencer-demo/target/demo-deployment.json
 cd .. && SEQUENCER_IT_RPC_URL=http://127.0.0.1:8545 mvn test   # + integration tests against the chain
@@ -166,8 +176,8 @@ Current sizes:
 
 | Contract | Size |
 |---|---|
-| ContractSequencer | 17.3 KiB |
-| SequencerXmlRenderer | 13.5 KiB |
+| ContractSequencer | 22.1 KiB |
+| SequencerXmlRenderer | 14.0 KiB |
 | SmartBond | 14.6 KiB |
 | SequencerRegistry | 1.4 KiB |
 | Factory | 2.1 KiB |
@@ -181,6 +191,7 @@ npm run node
 npm run deploy:demo
 mvn spring-boot:run -Dspring-boot.run.profiles=demo
 # http://localhost:8080 → choose a demo product → choose "Ask as" → execute steps
+# http://localhost:8080/admin.html → edit the API endpoint of a step, publish a complete workflow XML
 ```
 
 The demo profile uses the publicly known Hardhat development keys (operator, issuer, investorA,
@@ -193,7 +204,19 @@ investorB). Never use them on a real network.
 | `sequencer-demo/contracts/ISDC.sol`, `IERC20Settlement.sol` | unchanged from [finmath-smart-derivative-contract](https://github.com/Julius278/finmath-smart-derivative-contract/tree/main/solidity/derivatives/contracts/sdc) (CC0-1.0) |
 | `sequencer-demo/contracts/SmartBond.sol` | based on `SmartBondContract.sol` from the same repository, changes listed in the header comment |
 | `sequencer-demo/contracts/SettlementToken.sol` | own implementation of `IERC20Settlement`, modelled after `ERC20Settlement.sol` |
-| `sequencer-contracts/contracts/*.sol` (incl. `SequencerRegistry.sol`), `sequencer-demo/contracts/SmartBondFactory.sol` | own implementation |
+| `sequencer-contracts/contracts/*.sol` (incl. `SequencerRegistry.sol`), `sequencer-demo/contracts/SmartBondFactory.sol` | own implementation; ownership via OpenZeppelin `Ownable2Step` (MIT) |
+| `sequencer-contracts/vendor/@openzeppelin/contracts/**` | unchanged copy of `Ownable.sol`, `Ownable2Step.sol`, `Context.sol` from `@openzeppelin/contracts` 5.1.0 (MIT) for the Maven build; npm / Hardhat builds use their own `@openzeppelin/contracts` |
+
+## Security
+
+- **A sequencer response does not prove that a contract is genuine.** Codehash bindings match every contract
+  with the same code, including clones that somebody else created and initialized. Frontends check the origin
+  separately (e.g. `factory.isBond(address)`, a registry assignment or a backend allowlist) before showing an
+  address as a product or letting users sign against it. Details: [docs/INTEGRATION.md](docs/INTEGRATION.md#9-security-notes).
+- Steps with `evmstate:target` are sent to an address the product returns; the same origin check applies.
+- Sequencer, registry and factory use OpenZeppelin `Ownable2Step`: a new owner has to accept the ownership,
+  and `renounceOwnership()` is disabled.
+  Use a multisig or timelock as owner in production.
 
 ## Limitations
 
@@ -201,6 +224,9 @@ investorB). Never use them on a real network.
   views is not possible; the product provides a view for that instead (e.g. `remainingVolume()`).
 - Parameter-dependent conditions (e.g. subscription amount ≤ remaining volume) are checked by the
   product contract when it is called.
+- Reads take at most one argument (`$caller`, `$self`, a constant or an argument-free view on the product).
+  Views with two inputs (e.g. `stateOf(callback, id)`), tuple results and chains of contracts
+  (`paymentContract().cashToken()`) are not supported.
 - Products without `sequencer()` (e.g. the SDC) need the configured `sequencer.sequencer-address`.
 - The XML is produced via `eth_call` and therefore costs no gas, but it is subject to the node's gas
   limit for `eth_call` (geth default 50 M). The demo workflow needs about 1.3 to 1.6 M gas, most of it for

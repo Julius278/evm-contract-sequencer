@@ -82,6 +82,18 @@ class SequencerControllerTest {
 	}
 
 	@Test
+	void resolvesReferencesOnTheContractNamedWithAt() throws Exception {
+		// step sent to another contract (step target), reference read on the product
+		String payment = "0x00000000000000000000000000000000000000bb";
+		when(calls.read(PRODUCT, "securityData()(string)")).thenReturn("terms");
+		mvc.perform(post("/api/calldata").contentType(MediaType.APPLICATION_JSON).content("""
+				{"to":"%s","transact":"go(string,uint256)","args":[{"evmstate:call":"securityData()(string)","at":"%s"},"7"]}"""
+				.formatted(payment, PRODUCT)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.containsString("7465726d73")));
+	}
+
+	@Test
 	void namesTheSequencerOfARegistry() throws Exception {
 		when(calls.address(REGISTRY, "sequencerOf", PRODUCT)).thenReturn(SEQUENCER);
 		mvc.perform(get("/api/registries/" + REGISTRY + "/sequencer-of/" + PRODUCT))

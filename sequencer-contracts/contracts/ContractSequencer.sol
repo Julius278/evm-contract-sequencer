@@ -5,9 +5,11 @@ pragma solidity ^0.8.20;
  * Origin / provenance:
  *   Own implementation for this repository (no copied code). Conceptually inspired by the state machine
  *   of ERC-6123 / SDC.sol (finmath-smart-derivative-contract) and the evmstate:call notation of the
- *   ERC-8100 product term templates in the same repository.
+ *   ERC-8100 product term templates in the same repository. Ownership: OpenZeppelin Ownable2Step (MIT,
+ *   imported from @openzeppelin/contracts 5.1.0, not copied into this file).
  */
 
+import "@openzeppelin/contracts/access/Ownable2Step.sol";
 import "./IContractSequencer.sol";
 import "./ISequencerXmlRenderer.sol";
 
@@ -25,7 +27,7 @@ import "./ISequencerXmlRenderer.sol";
  * A read may take no argument, the caller address, or a constant. The notation of reads follows the
  * evmstate:call convention, e.g. "balanceOf(address)(uint256)". Comparisons are unsigned.
  */
-contract ContractSequencer is IContractSequencer {
+contract ContractSequencer is IContractSequencer, Ownable2Step {
 
     /// @notice Parameter of a step and where its suggested value comes from.
     struct Role {
@@ -44,6 +46,8 @@ contract ContractSequencer is IContractSequencer {
         Param[] params;
         Condition[] guards;
         Api api;
+        bytes4 targetSelector;    // 0 = the product
+        string targetCall;
     }
 
     struct Api {
@@ -66,29 +70,36 @@ contract ContractSequencer is IContractSequencer {
     }
 
 
-    string public constant VERSION = "1.5.0";
+    string public constant VERSION = "1.8.0";
 
-    address public owner;
     address public xmlRenderer;
 
     mapping(bytes32 => Workflow) private workflows;
     string[] private workflowIds;
     mapping(address => bytes32) private contractWorkflow;
     mapping(bytes32 => bytes32) private codehashWorkflow;
+    mapping(bytes32 => uint256) private versions;       // per workflow: number of definition changes
+    mapping(bytes32 => uint256) private changedAt;      // per workflow: block of the last change
 
-    modifier onlyOwner() {
-        require(msg.sender == owner, "Only owner");
-        _;
+    /// @dev Ownership changes in two steps: transferOwnership(newOwner) by the owner, then acceptOwnership()
+    /// by the new owner. A mistyped address therefore never takes over the sequencer.
+    constructor() Ownable(msg.sender) {
     }
 
-    constructor() {
-        owner = msg.sender;
+    /// @dev Disabled: without an owner all workflows and bindings would be frozen for good, in one transaction
+    /// and without the second step that protects transferOwnership. Before the change to Ownable2Step the
+    /// ownership could not be given up either (transferOwnership required a non-zero owner); Ownable2Step alone
+    /// would allow renounceOwnership as a way to freeze the sequencer. Remove this override if freezing is wanted.
+    function renounceOwnership() public view override onlyOwner {
+        revert("Renouncing disabled");
     }
 
-    function transferOwnership(address newOwner) external onlyOwner {
-        require(newOwner != address(0), "Owner required");
-        emit OwnershipTransferred(owner, newOwner);
-        owner = newOwner;
+    function owner() public view override(Ownable, IContractSequencer) returns (address) {
+        return super.owner();
+    }
+
+    function pendingOwner() public view override(Ownable2Step, IContractSequencer) returns (address) {
+        return super.pendingOwner();
     }
 
     function setXmlRenderer(address renderer) external onlyOwner {
@@ -127,11 +138,14 @@ contract ContractSequencer is IContractSequencer {
             _store(role.condition, input.roles[i].condition);
         }
         _addSteps(wf, input.steps);
+        _touch(key);
         emit WorkflowDefined(input.id);
     }
 
     function addSteps(string calldata workflowId, StepInput[] calldata steps) external onlyOwner {
-        _addSteps(_workflow(_key(workflowId)), steps);
+        bytes32 key = _key(workflowId);
+        _addSteps(_workflow(key), steps);
+        _touch(key);
     }
 
     function _addSteps(Workflow storage wf, StepInput[] calldata steps) internal {
@@ -151,23 +165,59 @@ contract ContractSequencer is IContractSequencer {
         step.toState = input.toState;
         step.roleMask = input.roleMask;
         step.optional = input.optional;
+        step.targetSelector = input.targetSelector;
+        step.targetCall = input.targetCall;
         for (uint256 i = 0; i < input.params.length; i++) {
-            _storeParam(step.params.push(), input.params[i]);
+            _storeParam(step, step.params.push(), input.params[i]);
         }
         for (uint256 i = 0; i < input.guards.length; i++) {
+            _requireTarget(step, input.guards[i].onTarget);
             _store(step.guards.push(), input.guards[i]);
         }
         if (bytes(input.api.method).length > 0) {
-            step.api.method = input.api.method;
-            step.api.url = input.api.url;
-            step.api.description = input.api.description;
-            for (uint256 i = 0; i < input.api.params.length; i++) {
-                _storeParam(step.api.params.push(), input.api.params[i]);
-            }
+            _storeApi(step, input.api);
         }
     }
 
-    function _storeParam(Param storage p, Param calldata param) internal {
+    function _storeApi(Step storage step, ApiInput calldata input) internal {
+        Api storage api = step.api;
+        api.method = input.method;
+        api.url = input.url;
+        api.description = input.description;
+        for (uint256 i = 0; i < input.params.length; i++) {
+            _storeParam(step, api.params.push(), input.params[i]);
+        }
+    }
+
+    /// @dev Reads on the step's target (onTarget) need a step with a target; otherwise they would silently
+    /// run on the product.
+    function _requireTarget(Step storage step, bool onTarget) internal view {
+        require(!onTarget || step.targetSelector != bytes4(0), "onTarget without step target");
+    }
+
+    /// @notice Replaces the API endpoint of one step; empty method removes it.
+    function setStepApi(string calldata workflowId, string calldata stepId, ApiInput calldata api) external onlyOwner {
+        bytes32 key = _key(workflowId);
+        Workflow storage wf = _workflow(key);
+        Step storage step = wf.steps[_stepIndex(wf, stepId)];
+        delete step.api;
+        if (bytes(api.method).length > 0) {
+            _storeApi(step, api);
+        }
+        _touch(key);
+        emit StepApiUpdated(workflowId, stepId);
+    }
+
+    function _stepIndex(Workflow storage wf, string calldata stepId) internal view returns (uint256) {
+        bytes32 id = keccak256(bytes(stepId));
+        for (uint256 i = 0; i < wf.steps.length; i++) {
+            if (keccak256(bytes(wf.steps[i].id)) == id) return i;
+        }
+        revert("Unknown step");
+    }
+
+    function _storeParam(Step storage step, Param storage p, Param calldata param) internal {
+        _requireTarget(step, param.onTarget);
         p.paramType = param.paramType;
         p.name = param.name;
         p.description = param.description;
@@ -178,6 +228,8 @@ contract ContractSequencer is IContractSequencer {
         p.call = param.call;
         p.constantValue = param.constantValue;
         p.byReference = param.byReference;
+        p.required = param.required;
+        p.onTarget = param.onTarget;
     }
 
     /// @notice All contracts with this runtime code follow the workflow (e.g. every bond of a factory).
@@ -221,7 +273,35 @@ contract ContractSequencer is IContractSequencer {
         string memory id, string memory name, string memory stateCall, string[] memory stateNames,
         uint256 finalStateMask, string[] memory roleNames, string[] memory stepIds
     ) {
-        Workflow storage wf = workflows[_resolved(target)];
+        return _describe(workflows[_resolved(target)]);
+    }
+
+    /// @notice Static description of a workflow by id (e.g. for an admin UI).
+    function describeWorkflow(string calldata workflowId) external view returns (
+        string memory id, string memory name, string memory stateCall, string[] memory stateNames,
+        uint256 finalStateMask, string[] memory roleNames, string[] memory stepIds
+    ) {
+        return _describe(_workflow(_key(workflowId)));
+    }
+
+    /// @notice Number of definition changes (defineWorkflow, addSteps, setStepApi) and block of the last change.
+    function workflowVersion(string calldata workflowId) external view returns (uint256 version, uint256 changedAtBlock) {
+        bytes32 key = _key(workflowId);
+        _workflow(key);
+        return (versions[key], changedAt[key]);
+    }
+
+    /// @notice The complete API endpoint of one step (method empty = none), in the format setStepApi takes.
+    function getStepApi(string calldata workflowId, string calldata stepId) external view returns (ApiInput memory) {
+        Workflow storage wf = _workflow(_key(workflowId));
+        Api storage api = wf.steps[_stepIndex(wf, stepId)].api;
+        return ApiInput(api.method, api.url, api.description, api.params);
+    }
+
+    function _describe(Workflow storage wf) internal view returns (
+        string memory id, string memory name, string memory stateCall, string[] memory stateNames,
+        uint256 finalStateMask, string[] memory roleNames, string[] memory stepIds
+    ) {
         roleNames = new string[](wf.roles.length);
         for (uint256 i = 0; i < wf.roles.length; i++) {
             roleNames[i] = wf.roles[i].name;
@@ -280,7 +360,7 @@ contract ContractSequencer is IContractSequencer {
         r.timestamp = block.timestamp;
         r.stateCall = wf.stateCall;
 
-        (bool ok, uint256 state) = _read(target, wf.stateSelector, ArgKind.None, 0, caller);
+        (bool ok, uint256 state) = _read(target, target, wf.stateSelector, ArgKind.None, 0, caller);
         require(ok, "State read failed");
         require(state < wf.stateNames.length, "Unknown state value");
         r.state = uint8(state);
@@ -302,7 +382,7 @@ contract ContractSequencer is IContractSequencer {
                 r.hasNextStep = true;
                 r.nextStep = j;
             }
-            if (!s.optional && s.guardsSatisfied && s.roleChecked && !s.roleSatisfied) {
+            if (!s.optional && s.target != address(0) && s.guardsSatisfied && s.roleChecked && !s.roleSatisfied) {
                 otherParty = true;
             }
             j++;
@@ -313,7 +393,7 @@ contract ContractSequencer is IContractSequencer {
             : Status.WaitingForCondition);
     }
 
-    function _evaluateStep(Workflow storage wf, uint256 index, address target, address caller) internal view returns (StepResult memory s) {
+    function _evaluateStep(Workflow storage wf, uint256 index, address product, address caller) internal view returns (StepResult memory s) {
         Step storage step = wf.steps[index];
         s.stepIndex = index;
         s.id = step.id;
@@ -322,43 +402,59 @@ contract ContractSequencer is IContractSequencer {
         s.toState = step.toState;
         s.toStateName = wf.stateNames[step.toState];
         s.optional = step.optional;
+        s.target = product;
+        if (step.targetSelector != bytes4(0)) {
+            s.targetCall = step.targetCall;
+            (bool ok, uint256 value) = _read(product, product, step.targetSelector, ArgKind.None, 0, caller);
+            // an address without code would accept any transaction as a no-op: treated like an unreadable target
+            address stepTarget = address(uint160(value));
+            s.target = ok && stepTarget.code.length > 0 ? stepTarget : address(0);
+        }
 
-        (s.allowedRoles, s.roleSatisfied) = _checkRoles(wf, step.roleMask, target, caller);
+        (s.allowedRoles, s.roleSatisfied) = _checkRoles(wf, step.roleMask, product, caller);
         s.roleChecked = caller != address(0);
 
         s.guards = new GuardResult[](step.guards.length);
         s.guardsSatisfied = true;
         for (uint256 g = 0; g < step.guards.length; g++) {
-            s.guards[g] = _check(step.guards[g], target, caller);
+            s.guards[g] = _check(step.guards[g], product, s.target, caller);
             s.guardsSatisfied = s.guardsSatisfied && s.guards[g].satisfied;
         }
-        s.enabled = s.guardsSatisfied && (!s.roleChecked || s.roleSatisfied);
-        s.params = _evaluateParams(step.params, target, caller);
+        s.enabled = s.target != address(0) && s.guardsSatisfied && (!s.roleChecked || s.roleSatisfied);
+        s.params = _evaluateParams(step.params, product, s.target, caller);
         if (bytes(step.api.method).length > 0) {
             s.api.method = step.api.method;
             s.api.url = step.api.url;
             s.api.description = step.api.description;
-            s.api.params = _evaluateParams(step.api.params, target, caller);
+            s.api.params = _evaluateParams(step.api.params, product, s.target, caller);
         }
     }
 
-    function _evaluateParams(Param[] storage list, address target, address caller) internal view returns (ParamResult[] memory params) {
+    function _evaluateParams(Param[] storage list, address product, address stepTarget, address caller)
+        internal view returns (ParamResult[] memory params)
+    {
         params = new ParamResult[](list.length);
         for (uint256 i = 0; i < list.length; i++) {
             Param storage p = list[i];
             params[i].paramType = p.paramType;
             params[i].name = p.name;
             params[i].description = p.description;
+            params[i].required = p.required;
+            params[i].onTarget = p.onTarget;
             if (p.sourceKind == SourceKind.Constant) {
                 params[i].source = "constant";
                 params[i].hasValue = true;
                 params[i].value = p.constantValue;
+            } else if (p.sourceKind == SourceKind.Self) {
+                params[i].source = "$self";
+                params[i].hasValue = true;
+                params[i].value = abi.encode(product);
             } else if (p.sourceKind == SourceKind.Read && p.byReference) {
                 params[i].source = p.call;
                 params[i].byReference = true;
             } else if (p.sourceKind == SourceKind.Read) {
                 params[i].source = p.call;
-                (bool ok, bytes memory ret) = _readRaw(target, p.selector, p.argKind, p.arg, caller);
+                (bool ok, bytes memory ret) = _readRaw(p.onTarget ? stepTarget : product, product, p.selector, p.argKind, p.arg, caller);
                 params[i].hasValue = ok && ret.length >= 32;
                 if (params[i].hasValue) params[i].value = ret;
             }
@@ -381,17 +477,19 @@ contract ContractSequencer is IContractSequencer {
             if ((mask >> i) & 1 == 0) continue;
             names[j++] = wf.roles[i].name;
             if (!satisfied && caller != address(0)) {
-                satisfied = _check(wf.roles[i].condition, target, caller).satisfied;
+                satisfied = _check(wf.roles[i].condition, target, target, caller).satisfied;
             }
         }
     }
 
-    function _check(Condition storage c, address target, address caller) internal view returns (GuardResult memory g) {
+    /// @param product the evaluated contract; stepTarget the contract the step is sent to (reads with onTarget)
+    function _check(Condition storage c, address product, address stepTarget, address caller) internal view returns (GuardResult memory g) {
         g.call = c.call;
         g.description = c.description;
         g.op = uint8(c.op);
         g.operandKind = uint8(c.operandKind);
-        (g.readable, g.actual) = _read(target, c.selector, c.argKind, c.arg, caller);
+        g.onTarget = c.onTarget;
+        (g.readable, g.actual) = _read(c.onTarget ? stepTarget : product, product, c.selector, c.argKind, c.arg, caller);
         if (c.operandKind == OperandKind.Constant) {
             g.expected = c.operand;
         } else if (c.operandKind == OperandKind.Caller) {
@@ -402,29 +500,34 @@ contract ContractSequencer is IContractSequencer {
         g.satisfied = g.readable && _compare(g.actual, c.op, g.expected);
     }
 
-    function _read(address target, bytes4 selector, ArgKind argKind, uint256 arg, address caller)
+    function _read(address at, address product, bytes4 selector, ArgKind argKind, uint256 arg, address caller)
         internal view returns (bool ok, uint256 value)
     {
         bytes memory ret;
-        (ok, ret) = _readRaw(target, selector, argKind, arg, caller);
+        (ok, ret) = _readRaw(at, product, selector, argKind, arg, caller);
         if (!ok || ret.length < 32) {
             return (false, 0);
         }
         value = abi.decode(ret, (uint256));
     }
 
-    function _readRaw(address target, bytes4 selector, ArgKind argKind, uint256 arg, address caller)
+    /// @param at contract to read from (address(0): not readable); product the evaluated contract ($self and
+    /// the source of ProductRead arguments)
+    function _readRaw(address at, address product, bytes4 selector, ArgKind argKind, uint256 arg, address caller)
         internal view returns (bool ok, bytes memory ret)
     {
-        bytes memory data;
-        if (argKind == ArgKind.None) {
-            data = abi.encodePacked(selector);
-        } else if (argKind == ArgKind.Caller) {
-            data = abi.encodeWithSelector(selector, caller);
-        } else {
-            data = abi.encodeWithSelector(selector, arg);
+        if (at == address(0)) {
+            return (false, ret);
         }
-        (ok, ret) = target.staticcall(data);
+        if (argKind == ArgKind.Caller) {
+            arg = uint256(uint160(caller));
+        } else if (argKind == ArgKind.Self) {
+            arg = uint256(uint160(product));
+        } else if (argKind == ArgKind.ProductRead) {
+            (ok, arg) = _read(product, product, bytes4(uint32(arg)), ArgKind.None, 0, caller);
+            if (!ok) return (false, ret);
+        }
+        (ok, ret) = at.staticcall(argKind == ArgKind.None ? abi.encodePacked(selector) : abi.encodeWithSelector(selector, arg));
     }
 
     function _compare(uint256 a, Op op, uint256 b) internal pure returns (bool) {
@@ -445,6 +548,7 @@ contract ContractSequencer is IContractSequencer {
         target.operand = source.operand;
         target.call = source.call;
         target.description = source.description;
+        target.onTarget = source.onTarget;
     }
 
     function _resolve(address target) internal view returns (bytes32 key) {
@@ -452,6 +556,11 @@ contract ContractSequencer is IContractSequencer {
         if (key == bytes32(0)) {
             key = codehashWorkflow[target.codehash];
         }
+    }
+
+    function _touch(bytes32 key) internal {
+        versions[key] += 1;
+        changedAt[key] = block.number;
     }
 
     function _resolved(address target) internal view returns (bytes32 key) {

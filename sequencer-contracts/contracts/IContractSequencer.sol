@@ -11,16 +11,20 @@ pragma solidity ^0.8.20;
  * @notice Reference this interface to query a sequencer (e.g. from a product, a factory or off-chain tooling).
  * Read side: evaluate / evaluateXml / nextStep / describe. Definition side (owner only): defineWorkflow
  * (complete workflow in one transaction), addSteps and the bindings of contracts to workflows.
+ * The interface contains the owner views only; the reference implementation changes the owner with
+ * OpenZeppelin Ownable2Step (transferOwnership + acceptOwnership) and has renounceOwnership disabled.
  */
 interface IContractSequencer {
 
-    enum ArgKind { None, Caller, Constant }
+    /// @dev Argument of a read: none, the caller, a constant, the product address ($self) or the 32-byte
+    /// result of a view without arguments on the product (ProductRead: arg = its selector).
+    enum ArgKind { None, Caller, Constant, Self, ProductRead }
 
     enum Op { Eq, Neq, Gt, Gte, Lt, Lte }
 
     enum OperandKind { Constant, Caller, Now }
 
-    enum SourceKind { None, Constant, Read }
+    enum SourceKind { None, Constant, Read, Self }
 
     enum Status { ActionAvailable, WaitingForOtherParty, WaitingForCondition, Final }
 
@@ -33,6 +37,7 @@ interface IContractSequencer {
         uint256 operand;          // used when operandKind == Constant
         string call;              // evmstate:call notation, informational
         string description;
+        bool onTarget;            // read on the step's target contract instead of the product
     }
 
     struct Param {
@@ -46,6 +51,8 @@ interface IContractSequencer {
         string call;              // evmstate:call notation of the read
         bytes constantValue;      // SourceKind.Constant: ABI-encoded value
         bool byReference;         // SourceKind.Read: only the reference (call) is returned, never the value
+        bool required;            // the client must provide a value (transaction parameters always are)
+        bool onTarget;            // SourceKind.Read on the step's target contract instead of the product
     }
 
     /// @notice Role of a workflow definition: a condition on the caller.
@@ -75,6 +82,8 @@ interface IContractSequencer {
         Param[] params;
         Condition[] guards;
         ApiInput api;             // optional API endpoint (method empty = none)
+        bytes4 targetSelector;    // view on the product returning the contract the step is sent to; 0 = the product
+        string targetCall;        // evmstate:call notation of that view, e.g. "paymentContract()(address)"
     }
 
     /// @notice Complete workflow definition, written with a single defineWorkflow transaction.
@@ -98,6 +107,7 @@ interface IContractSequencer {
         uint8 operandKind;
         uint256 expected;
         bool satisfied;
+        bool onTarget;
     }
 
     struct ParamResult {
@@ -108,6 +118,8 @@ interface IContractSequencer {
         bool byReference;         // value is not included; the client resolves source on the target when sending
         bool hasValue;
         bytes value;              // ABI-encoded suggested value (decode with paramType)
+        bool required;
+        bool onTarget;            // source is read on the step's target (also for references)
     }
 
     struct ApiResult {
@@ -133,6 +145,10 @@ interface IContractSequencer {
         bool enabled;
         GuardResult[] guards;
         ApiResult api;
+        address target;           // contract to send the transaction to (the product unless targetCall is set);
+                                  // address(0) if targetCall could not be read or returns an address without
+                                  // code (the step is then not enabled)
+        string targetCall;
     }
 
     struct SequencerResult {
@@ -154,8 +170,8 @@ interface IContractSequencer {
     event WorkflowDefined(string id);
     event CodehashBound(bytes32 indexed codehash, string workflowId);
     event ContractBound(address indexed target, string workflowId);
-    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
     event XmlRendererUpdated(address indexed previousRenderer, address indexed newRenderer);
+    event StepApiUpdated(string workflowId, string stepId);
 
     /*
      * Evaluation
@@ -186,6 +202,19 @@ interface IContractSequencer {
      * Lookup
      */
 
+    /// @notice Static description of a workflow by id (e.g. for an admin UI).
+    function describeWorkflow(string calldata workflowId) external view returns (
+        string memory id, string memory name, string memory stateCall, string[] memory stateNames,
+        uint256 finalStateMask, string[] memory roleNames, string[] memory stepIds
+    );
+
+    /// @notice Number of definition changes (defineWorkflow, addSteps, setStepApi) and block of the last change.
+    function workflowVersion(string calldata workflowId) external view returns (uint256 version, uint256 changedAtBlock);
+
+    /// @notice The complete API endpoint of one step (method empty = none), in the format setStepApi takes,
+    /// e.g. to load, edit and write it back in an admin UI.
+    function getStepApi(string calldata workflowId, string calldata stepId) external view returns (ApiInput memory);
+
     function hasWorkflow(address target) external view returns (bool);
 
     function workflowOf(address target) external view returns (string memory);
@@ -194,15 +223,17 @@ interface IContractSequencer {
 
     function workflowIdAt(uint256 index) external view returns (string memory);
 
+    function xmlRenderer() external view returns (address);
+
+    /// @notice Account that may change definitions and bindings.
     function owner() external view returns (address);
 
-    function xmlRenderer() external view returns (address);
+    /// @notice Account nominated by the owner that has not accepted the ownership yet (address(0) = none).
+    function pendingOwner() external view returns (address);
 
     /*
      * Definition (owner only)
      */
-
-    function transferOwnership(address newOwner) external;
 
     function setXmlRenderer(address renderer) external;
 
@@ -213,6 +244,10 @@ interface IContractSequencer {
     /// @notice Appends steps to an existing workflow; for definitions too large for one transaction
     /// (define with the first steps, then append the rest).
     function addSteps(string calldata workflowId, StepInput[] calldata steps) external;
+
+    /// @notice Replaces the API endpoint of one step (method, url, description, parameters), e.g. after the
+    /// backend endpoint got an additional required parameter. Empty method removes the API endpoint.
+    function setStepApi(string calldata workflowId, string calldata stepId, ApiInput calldata api) external;
 
     /// @notice All contracts with this runtime code follow the workflow (e.g. every clone of a factory).
     function bindCodehash(bytes32 codehash, string calldata workflowId) external;

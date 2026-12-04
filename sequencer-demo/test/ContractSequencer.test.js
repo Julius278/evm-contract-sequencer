@@ -3,7 +3,7 @@ const { ethers } = require("hardhat");
 const { loadFixture, time } = require("@nomicfoundation/hardhat-network-helpers");
 const { deploySystem, createBond, subscribe, confirmPending, SECURITY_DATA } = require("./helpers/fixture");
 const path = require("path");
-const { loadWorkflow, publishWorkflow } = require("evm-contract-sequencer");
+const { loadWorkflow, publishWorkflow, updateStepApi } = require("evm-contract-sequencer");
 
 /** Helpers to read the sequencer result */
 const ids = (result) => result.steps.map((s) => s.id);
@@ -78,9 +78,9 @@ describe("ContractSequencer", function () {
       expect(await registry.sequencerOf(target)).to.equal(await v2.getAddress());
 
       const stranger = system.registry.connect(system.outsider);
-      await expect(stranger.setSequencer(target, system.outsider.address)).to.be.revertedWith("Only owner");
-      await expect(stranger.setDefaultSequencer(system.outsider.address)).to.be.revertedWith("Only owner");
-      await expect(stranger.setSequencers([target], system.outsider.address)).to.be.revertedWith("Only owner");
+      await expect(stranger.setSequencer(target, system.outsider.address)).to.be.revertedWithCustomError(system.registry, "OwnableUnauthorizedAccount");
+      await expect(stranger.setDefaultSequencer(system.outsider.address)).to.be.revertedWithCustomError(system.registry, "OwnableUnauthorizedAccount");
+      await expect(stranger.setSequencers([target], system.outsider.address)).to.be.revertedWithCustomError(system.registry, "OwnableUnauthorizedAccount");
     });
 
     it("reverts for contracts without a workflow", async function () {
@@ -93,9 +93,42 @@ describe("ContractSequencer", function () {
       const system = await loadFixture(deploySystem);
       const s = system.sequencer.connect(system.outsider);
       await expect(s.defineWorkflow({ id: "x", name: "x", stateSelector: "0x12345678", stateCall: "x()(uint8)",
-        stateNames: ["A"], finalStateMask: 0, roles: [], steps: [] })).to.be.revertedWith("Only owner");
-      await expect(s.addSteps("smart-bond", [])).to.be.revertedWith("Only owner");
-      await expect(s.bindContract(system.outsider.address, "smart-bond")).to.be.revertedWith("Only owner");
+        stateNames: ["A"], finalStateMask: 0, roles: [], steps: [] })).to.be.revertedWithCustomError(system.sequencer, "OwnableUnauthorizedAccount");
+      await expect(s.addSteps("smart-bond", [])).to.be.revertedWithCustomError(system.sequencer, "OwnableUnauthorizedAccount");
+      await expect(s.bindContract(system.outsider.address, "smart-bond")).to.be.revertedWithCustomError(system.sequencer, "OwnableUnauthorizedAccount");
+    });
+
+    it("transfers ownership of sequencer, registry and factory in two steps (Ownable2Step)", async function () {
+      const system = await loadFixture(deploySystem);
+      for (const contract of [system.sequencer, system.registry, system.factory]) {
+        const previousOwner = await contract.owner();
+        await contract.transferOwnership(system.outsider.address);
+        // the old owner stays in charge until the new owner accepts
+        expect(await contract.owner()).to.equal(previousOwner);
+        expect(await contract.pendingOwner()).to.equal(system.outsider.address);
+        await expect(contract.connect(system.issuer).acceptOwnership())
+          .to.be.revertedWithCustomError(contract, "OwnableUnauthorizedAccount");
+        await contract.connect(system.outsider).acceptOwnership();
+        expect(await contract.owner()).to.equal(system.outsider.address);
+        expect(await contract.pendingOwner()).to.equal(ethers.ZeroAddress);
+      }
+    });
+
+    it("cannot renounce the ownership of sequencer, registry and factory", async function () {
+      const system = await loadFixture(deploySystem);
+      for (const contract of [system.sequencer, system.registry, system.factory]) {
+        const owner = await contract.owner();
+        await expect(contract.renounceOwnership()).to.be.revertedWith("Renouncing disabled");
+        await expect(contract.connect(system.outsider).renounceOwnership()).to.be.revertedWithCustomError(contract, "OwnableUnauthorizedAccount");
+        expect(await contract.owner()).to.equal(owner);
+      }
+    });
+
+    it("exposes owner and pendingOwner through IContractSequencer", async function () {
+      const system = await loadFixture(deploySystem);
+      const sequencer = await ethers.getContractAt("IContractSequencer", await system.sequencer.getAddress());
+      expect(await sequencer.owner()).to.equal(system.operator.address);
+      expect(await sequencer.pendingOwner()).to.equal(ethers.ZeroAddress);
     });
 
     it("publishes a complete workflow in a single transaction", async function () {
@@ -170,7 +203,7 @@ describe("ContractSequencer", function () {
       const system = await loadFixture(deploySystem);
       const before = await ethers.provider.getTransactionCount(system.outsider.address);
       await expect(publishWorkflow(system.sequencer.connect(system.outsider), system.workflow))
-        .to.be.rejectedWith(/defineWorkflow would revert: Only owner/);
+        .to.be.rejectedWith(/defineWorkflow would revert: OwnableUnauthorizedAccount\(/);
       expect(await ethers.provider.getTransactionCount(system.outsider.address)).to.equal(before);
     });
 
@@ -200,7 +233,7 @@ describe("ContractSequencer", function () {
       await publishWorkflow(v2, system.workflow);
       await v2.bindCodehash(await system.factory.productCodehash(), "smart-bond");
 
-      await expect(system.factory.connect(system.outsider).setSequencer(await v2.getAddress())).to.be.revertedWith("Only owner");
+      await expect(system.factory.connect(system.outsider).setSequencer(await v2.getAddress())).to.be.revertedWithCustomError(system.factory, "OwnableUnauthorizedAccount");
       await system.factory.setSequencer(await v2.getAddress());
       expect(await system.factory.sequencer()).to.equal(await v2.getAddress());
       const result = await v2.evaluate(await bond.getAddress(), system.issuer.address);
@@ -422,12 +455,12 @@ describe("ContractSequencer", function () {
       expect(xml).to.include("<seq:status>ACTION_AVAILABLE</seq:status>");
       expect(xml).to.include('<seq:nextStep ref="confirmSubscription" transact="confirmTrade(address,string,int256,int256,string)"/>');
       // suggested values read from the product, decoded by type and XML-escaped
-      expect(xml).to.include(`<seq:param type="address" name="withParty" evmstate:call="confirmationWithParty(address)(address)" value="${lower(investorA.address)}">`);
+      expect(xml).to.include(`<seq:param type="address" name="withParty" evmstate:call="confirmationWithParty(address)(address)" required="true" value="${lower(investorA.address)}">`);
       // product terms only as reference: no value, no text anywhere in the XML
-      expect(xml).to.include('<seq:param type="string" name="tradeData" evmstate:call="securityData()(string)" reference="true">Product terms of the bond</seq:param>');
+      expect(xml).to.include('<seq:param type="string" name="tradeData" evmstate:call="securityData()(string)" reference="true" required="true">Product terms of the bond</seq:param>');
       expect(xml).not.to.include("BondTerms");
-      expect(xml).to.include('name="paymentAmount" evmstate:call="confirmationPaymentAmount(address)(int256)" value="600"');
-      expect(xml).to.include('name="position" evmstate:call="confirmationPosition(address)(int256)" value="-600"');
+      expect(xml).to.include('name="paymentAmount" evmstate:call="confirmationPaymentAmount(address)(int256)" required="true" value="600"');
+      expect(xml).to.include('name="position" evmstate:call="confirmationPosition(address)(int256)" required="true" value="-600"');
       expect(xml).to.include('<seq:guard evmstate:call="totalSubscribed()(uint256)" op="gt" value="0" actual="0" satisfied="false">At least one subscription settled</seq:guard>');
       expect(xml).to.include('<seq:roles checked="true" satisfied="false">');
       expect(xml).to.match(/timestamp="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"/);
@@ -450,7 +483,7 @@ describe("ContractSequencer", function () {
       ];
       const steps = texts.map((label, i) => ({
         id: `s${i}`, label, transact: "x()", fromStateMask: ethers.MaxUint256, toState: 0, roleMask: 0, optional: true,
-        params: [], guards: [], api: { method: "", url: "", description: "", params: [] },
+        params: [], guards: [], api: { method: "", url: "", description: "", params: [] }, targetSelector: "0x00000000", targetCall: "",
       }));
       const selector = bond.interface.getFunction("processState").selector;
       await system.sequencer.defineWorkflow({ id: "escape-test", name: "Escape <&> test", stateSelector: selector,
@@ -506,7 +539,7 @@ describe("ContractSequencer", function () {
 
       const xml = await system.sequencer["evaluateXml(address,address)"](target, system.investorA.address);
       expect(xml).to.include('<seq:api method="POST" url="/api/demo/onboarding/{target}/investors/{caller}/subscription-requests" description="Request the subscription via the issuer&apos;s onboarding (KYC) instead of signing it yourself">');
-      expect(xml).to.include('                <seq:param type="uint256" name="notional">Notional to subscribe</seq:param>');
+      expect(xml).to.include('                <seq:param type="uint256" name="notional" required="true">Notional to subscribe</seq:param>');
       expect(xml).to.include('<seq:param type="string" name="securityId" evmstate:call="securityId()(string)" value="DE000SEQ0001">');
       expect(xml).to.include("            </seq:api>");
     });
@@ -558,9 +591,79 @@ describe("ContractSequencer", function () {
     it("XML renderer is replaceable and required", async function () {
       const system = await loadFixture(deploySystem);
       const { bond } = await createBond(system);
-      await expect(system.sequencer.connect(system.outsider).setXmlRenderer(ethers.ZeroAddress)).to.be.revertedWith("Only owner");
+      await expect(system.sequencer.connect(system.outsider).setXmlRenderer(ethers.ZeroAddress)).to.be.revertedWithCustomError(system.sequencer, "OwnableUnauthorizedAccount");
       await system.sequencer.setXmlRenderer(ethers.ZeroAddress);
       await expect(system.sequencer["evaluateXml(address,address)"](await bond.getAddress(), ethers.ZeroAddress)).to.be.revertedWith("No XML renderer set");
+    });
+  });
+
+  describe("changing the API endpoint of a step", function () {
+    const newApi = (api) => ({
+      ...api,
+      params: [...api.params, { ...api.params[1], name: "taxId", description: "Tax identification number", required: true }]
+    });
+
+    it("setStepApi replaces the API endpoint of one step, e.g. with an additional required parameter", async function () {
+      const system = await loadFixture(deploySystem);
+      const { bond } = await createBond(system);
+      await bond.connect(system.issuer).initIssuancePhase();
+      const subscribe = system.workflow.steps.find((s) => s.id === "subscribe");
+
+      const receipt = await updateStepApi(system.sequencer, "smart-bond", "subscribe", newApi(subscribe.api));
+      const events = receipt.logs.map((l) => system.sequencer.interface.parseLog(l)).map((e) => e.name);
+      expect(events).to.deep.equal(["StepApiUpdated"]);
+      console.log(`      gas for setStepApi: ${receipt.gasUsed}`);
+
+      const r = await evaluate(system.sequencer, bond, system.investorA);
+      const api = step(r, "subscribe").api;
+      expect(api.params.map((p) => p.name)).to.deep.equal(["notional", "email", "securityId", "taxId"]);
+      expect(api.params.map((p) => p.required)).to.deep.equal([true, true, false, true]);
+      const xml = await system.sequencer["evaluateXml(address,address)"](await bond.getAddress(), system.investorA.address);
+      expect(xml).to.include('<seq:param type="string" name="taxId" required="true">Tax identification number</seq:param>');
+      expect(xml).to.include('<seq:param type="int256" name="position" required="true">'); // transaction parameters
+
+      // remove the API endpoint, other steps and the transaction parameters stay unchanged
+      await updateStepApi(system.sequencer, "smart-bond", "subscribe", null);
+      const after = step(await evaluate(system.sequencer, bond, system.investorA), "subscribe");
+      expect(after.api.method).to.equal("");
+      expect(after.params.length).to.equal(5);
+    });
+
+    it("setStepApi is owner-only and needs an existing step", async function () {
+      const system = await loadFixture(deploySystem);
+      const api = system.workflow.steps.find((s) => s.id === "subscribe").api;
+      await expect(system.sequencer.connect(system.outsider).setStepApi("smart-bond", "subscribe", api)).to.be.revertedWithCustomError(system.sequencer, "OwnableUnauthorizedAccount");
+      await expect(system.sequencer.setStepApi("smart-bond", "unknown", api)).to.be.revertedWith("Unknown step");
+      await expect(system.sequencer.setStepApi("unknown", "subscribe", api)).to.be.revertedWith("Unknown workflow");
+    });
+
+    it("reads the complete API endpoint of a step (getStepApi), the workflow and its version with views only", async function () {
+      const system = await loadFixture(deploySystem);
+      const subscribe = system.workflow.steps.find((s) => s.id === "subscribe");
+      const api = await system.sequencer.getStepApi("smart-bond", "subscribe");
+      expect(api.method).to.equal("POST");
+      expect(api.url).to.equal(subscribe.api.url);
+      expect(api.params.map((p) => p.name)).to.deep.equal(["notional", "email", "securityId"]);
+      expect(api.params.map((p) => p.required)).to.deep.equal([true, true, false]);
+      expect(api.params[2].call).to.equal("securityId()(string)");
+      expect(api.params[2].sourceKind).to.equal(2n); // read
+      expect((await system.sequencer.getStepApi("smart-bond", "redeem")).method).to.equal("");
+      await expect(system.sequencer.getStepApi("smart-bond", "unknown")).to.be.revertedWith("Unknown step");
+
+      const d = await system.sequencer.describeWorkflow("smart-bond");
+      expect(d.stepIds).to.include("subscribe");
+      expect(d.stateNames[1]).to.equal("IssuancePhase");
+
+      const [v1, block1] = await system.sequencer.workflowVersion("smart-bond");
+      expect(v1).to.equal(1n);
+      // load, edit (additional required parameter), write back: the version counts up
+      const edited = { method: api.method, url: api.url, description: api.description,
+        params: [...api.params.map((p) => p.toObject()), { ...api.params[1].toObject(), name: "taxId", required: true }] };
+      await updateStepApi(system.sequencer, "smart-bond", "subscribe", edited);
+      const [v2, block2] = await system.sequencer.workflowVersion("smart-bond");
+      expect(v2).to.equal(2n);
+      expect(block2).to.be.greaterThan(block1);
+      expect((await system.sequencer.getStepApi("smart-bond", "subscribe")).params.map((p) => p.name)).to.include("taxId");
     });
   });
 });

@@ -24,7 +24,7 @@ import "./ISequencerXmlRenderer.sol";
  */
 contract SequencerXmlRenderer is ISequencerXmlRenderer {
 
-    string public constant VERSION = "1.3.0";
+    string public constant VERSION = "1.4.0";
 
     bytes16 private constant HEX = "0123456789abcdef";
 
@@ -127,6 +127,13 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
         _add(b, _bool(isNext));
         _add(b, '" optional="');
         _add(b, _bool(s.optional));
+        // contract to send the transaction to: the product, or the contract read with evmstate:target
+        _add(b, '" target="');
+        if (s.target != address(0)) _add(b, _addr(s.target));
+        if (bytes(s.targetCall).length > 0) {
+            _add(b, '" evmstate:target="');
+            _esc(b, s.targetCall);
+        }
         _add(b, '">\n');
         for (uint256 i = 0; i < s.params.length; i++) {
             _param(b, s.params[i], "            ");
@@ -185,12 +192,15 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
         _add(b, '" name="');
         _esc(b, p.name);
         _add(b, '"');
-        if (bytes(p.source).length > 0 && keccak256(bytes(p.source)) != keccak256("constant")) {
+        bytes32 source = keccak256(bytes(p.source));
+        if (bytes(p.source).length > 0 && source != keccak256("constant") && source != keccak256("$self")) {
             _add(b, ' evmstate:call="');
             _esc(b, p.source);
             _add(b, '"');
+            if (p.onTarget) _add(b, ' on="target"');
         }
         if (p.byReference) _add(b, ' reference="true"');
+        if (p.required) _add(b, ' required="true"');
         if (p.hasValue) {
             _add(b, ' value="');
             _esc(b, _decode(p.paramType, p.value));
@@ -210,6 +220,7 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
         string memory expected = _format(g.expected, kind);
         _add(b, '            <seq:guard evmstate:call="');
         _esc(b, g.call);
+        if (g.onTarget) _add(b, '" on="target');
         _add(b, '" op="');
         _add(b, _op(g.op));
         _add(b, '" value="');

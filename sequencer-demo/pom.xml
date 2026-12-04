@@ -86,6 +86,8 @@
 										<include>@openzeppelin/contracts/utils/Errors.sol</include>
 										<include>@openzeppelin/contracts/interfaces/draft-IERC6093.sol</include>
 										<include>@openzeppelin/contracts/proxy/Clones.sol</include>
+										<include>@openzeppelin/contracts/access/Ownable.sol</include>
+										<include>@openzeppelin/contracts/access/Ownable2Step.sol</include>
 										<!-- interface of the sequencer npm package used by the product -->
 										<include>evm-contract-sequencer/contracts/ISequencerReference.sol</include>
 									</includes>
