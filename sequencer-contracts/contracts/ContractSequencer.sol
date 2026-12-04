@@ -87,7 +87,9 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
     }
 
     /// @dev Disabled: without an owner all workflows and bindings would be frozen for good, in one transaction
-    /// and without the second step that protects transferOwnership.
+    /// and without the second step that protects transferOwnership. Before the change to Ownable2Step the
+    /// ownership could not be given up either (transferOwnership required a non-zero owner); Ownable2Step alone
+    /// would allow renounceOwnership as a way to freeze the sequencer. Remove this override if freezing is wanted.
     function renounceOwnership() public view override onlyOwner {
         revert("Renouncing disabled");
     }

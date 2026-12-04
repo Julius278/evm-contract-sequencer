@@ -30,7 +30,9 @@ contract SequencerRegistry is ISequencerRegistry, Ownable2Step {
         emit DefaultSequencerUpdated(address(0), _defaultSequencer);
     }
 
-    /// @dev Disabled: without an owner the assignments would be frozen for good, in one transaction.
+    /// @dev Disabled: without an owner the assignments would be frozen for good, in one transaction and
+    /// without the second step that protects transferOwnership. Ownable2Step alone would allow it as a way to
+    /// freeze the registry. Remove this override if freezing is wanted.
     function renounceOwnership() public view override onlyOwner {
         revert("Renouncing disabled");
     }

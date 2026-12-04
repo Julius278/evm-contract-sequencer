@@ -44,7 +44,9 @@ contract SmartBondFactory is ISequencerReference, Ownable2Step {
         emit SequencerUpdated(address(0), _sequencer);
     }
 
-    /// @dev Disabled: without an owner the sequencer reference would be frozen for good, in one transaction.
+    /// @dev Disabled: without an owner the sequencer reference would be frozen for good, in one transaction
+    /// and without the second step that protects transferOwnership. Ownable2Step alone would allow it as a way
+    /// to freeze the factory. Remove this override if freezing is wanted.
     function renounceOwnership() public view override onlyOwner {
         revert("Renouncing disabled");
     }
