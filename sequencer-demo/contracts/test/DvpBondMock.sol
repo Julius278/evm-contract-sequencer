@@ -7,7 +7,7 @@ pragma solidity ^0.8.20;
  *   flow of FixedRateBond.sol / DemoAssetLocking.sol in finmath smart-financial-contracts
  *   (https://github.com/finmath/smart-financial-contracts/tree/main/solidity/framework/contracts/examples/fixedRateBond):
  *   a product whose payment leg runs on an external payment contract (paymentContract(), currentTransferId()).
- *   Only used by the Hardhat tests of the step target (evmstate:target); not compiled by Maven.
+ *   Only used by the Hardhat tests of the step callee (evmstate:callee); not compiled by Maven.
  */
 
 interface IDvpPaymentCallback {

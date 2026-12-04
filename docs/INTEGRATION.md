@@ -89,8 +89,8 @@ registry (`sequencer.registry-address`) or sequencer (`sequencer.sequencer-addre
    - an argument-free getter for the id the other contract uses for this product, e.g. `currentTransferId()`,
      so that the other contract's views can be asked about this product (`paymentStatus(currentTransferId())`).
 
-   The workflow then marks those steps with `evmstate:target="paymentContract()(address)"`, and their guards
-   read on the other contract with `on="target"`. Example: `sequencer-demo/test/workflows/dvp-bond-workflow.xml`
+   The workflow then marks those steps with `evmstate:callee="paymentContract()(address)"`, and their guards
+   read on the other contract with `on="callee"`. Example: `sequencer-demo/test/workflows/dvp-bond-workflow.xml`
    (modelled after the FixedRateBond example of finmath smart-financial-contracts). The skill asks for missing
    getters.
 
@@ -302,11 +302,11 @@ The frontend needs no product knowledge. It renders the XML:
    (`actual`/`value`/`satisfied` and the description as text) and `seq:param`.
 5. **Inputs:** prefill them with `seq:param/@value`. For `reference="true"` show the reference only and
    send `{"evmstate:call": "<call>"}` as the argument.
-6. **Send:** `POST {base-path}/calldata` with `to` = `seq:step/@target` (the product, or another contract for
-   steps with `evmstate:target`, e.g. a payment contract), `transact` = `seq:step/@transact` and the
+6. **Send:** `POST {base-path}/calldata` with `to` = `seq:step/@callee` (the product, or another contract for
+   steps with `evmstate:callee`, e.g. a payment contract), `transact` = `seq:step/@transact` and the
    arguments, then let the wallet send `{to, data}`. References are read on `to` unless they name the
    contract with `"at"`: send `{"evmstate:call": "<call>", "at": "<address>"}` with the product address
-   (`seq:sequencerResult/@target`), or the step target for parameters with `on="target"`. If `seq:step/@target`
+   (`seq:sequencerResult/@target`), or the step callee for parameters with `on="callee"`. If `seq:step/@callee`
    is empty, the other contract could not be read (or the address has no code) and the step is not enabled; never
    fall back to the product then. The calldata endpoint is **off by default** for security
    reasons. Either switch it on (`sequencer.api.calldata-enabled=true`), implement your own endpoint with the
@@ -408,7 +408,7 @@ example:
 `bindContract` (binding one address) avoids the problem for single contracts, but not for clones created by a
 factory, which have to be bound by codehash.
 
-**Steps on other contracts.** With `evmstate:target`, users sign transactions against an address that the
+**Steps on other contracts.** With `evmstate:callee`, users sign transactions against an address that the
 product returns (e.g. `paymentContract()`). The origin check above therefore also covers these steps: a fake
 product can name any contract. Optionally keep an allowlist of the payment contracts you accept.
 

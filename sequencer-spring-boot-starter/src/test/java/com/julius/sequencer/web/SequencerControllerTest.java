@@ -83,7 +83,7 @@ class SequencerControllerTest {
 
 	@Test
 	void resolvesReferencesOnTheContractNamedWithAt() throws Exception {
-		// step sent to another contract (step target), reference read on the product
+		// step sent to another contract (step callee), reference read on the product
 		String payment = "0x00000000000000000000000000000000000000bb";
 		when(calls.read(PRODUCT, "securityData()(string)")).thenReturn("terms");
 		mvc.perform(post("/api/calldata").contentType(MediaType.APPLICATION_JSON).content("""
