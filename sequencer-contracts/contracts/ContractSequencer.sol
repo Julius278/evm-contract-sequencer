@@ -344,8 +344,23 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         return _evaluate(_workflow(_key(workflowId)), target, caller);
     }
 
+    /// @notice evaluateXml() with an explicitly chosen workflow: read-only, the target needs no binding
+    /// (e.g. for products whose code differs per instance because of immutables).
+    function evaluateXmlWith(string calldata workflowId, address target, address caller, bool onlyEnabled) external view returns (string memory) {
+        require(xmlRenderer != address(0), "No XML renderer set");
+        return ISequencerXmlRenderer(xmlRenderer).renderWith(address(this), workflowId, target, caller, onlyEnabled);
+    }
+
     function nextStep(address target, address caller) external view returns (bool found, StepResult memory step) {
-        SequencerResult memory result = _evaluate(workflows[_resolved(target)], target, caller);
+        return _next(_evaluate(workflows[_resolved(target)], target, caller));
+    }
+
+    /// @notice nextStep() with an explicitly chosen workflow (ignores the binding of the target).
+    function nextStepWith(string calldata workflowId, address target, address caller) external view returns (bool found, StepResult memory step) {
+        return _next(_evaluate(_workflow(_key(workflowId)), target, caller));
+    }
+
+    function _next(SequencerResult memory result) internal pure returns (bool found, StepResult memory step) {
         if (result.hasNextStep) {
             return (true, result.steps[result.nextStep]);
         }

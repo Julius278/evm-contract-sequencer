@@ -42,8 +42,22 @@ public class ChainCalls {
 
 	/** {@code evaluateXml(address,address,bool)(string)} on a sequencer; reverts are reported with their reason. */
 	public String evaluateXml(String sequencer, String target, String caller, boolean onlyEnabled) {
-		Function f = new Function("evaluateXml", List.of(new Address(target), new Address(caller), new Bool(onlyEnabled)),
-				List.of(new TypeReference<Utf8String>() { }));
+		return xml(sequencer, new Function("evaluateXml", List.of(new Address(target), new Address(caller), new Bool(onlyEnabled)),
+				List.of(new TypeReference<Utf8String>() { })));
+	}
+
+	/**
+	 * {@code evaluateXmlWith(string,address,address,bool)(string)}: like {@link #evaluateXml}, with an explicitly
+	 * chosen workflow, so the target needs no binding in the sequencer.
+	 */
+	public String evaluateXmlWith(String sequencer, String workflowId, String target, String caller, boolean onlyEnabled) {
+		return xml(sequencer, new Function("evaluateXmlWith",
+				List.of(new Utf8String(workflowId), new Address(target), new Address(caller), new Bool(onlyEnabled)),
+				List.of(new TypeReference<Utf8String>() { })));
+	}
+
+	@SuppressWarnings("rawtypes")
+	private String xml(String sequencer, Function f) {
 		List<Type> result = call(sequencer, f, true);
 		if (result == null || result.isEmpty()) {
 			throw new ChainException(sequencer + " returned no XML");

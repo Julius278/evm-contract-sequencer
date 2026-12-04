@@ -180,7 +180,15 @@ await (await sequencer.setXmlRenderer(await renderer.getAddress())).wait();
 await publishWorkflow(sequencer, loadWorkflow("workflows/my-product-workflow.xml"));
 await (await sequencer.bindContract(myProductAddress, "my-product")).wait();
 // or, for clones:  await sequencer.bindCodehash(ethers.keccak256(await ethers.provider.getCode(clone)), "my-product")
+// or no binding at all: evaluateXmlWith("my-product", product, caller, onlyEnabled) (read-only, see below)
 ```
+
+**Products without binding.** `bindCodehash` only matches contracts with identical runtime code (EIP-1167
+clones). Products deployed in full with `immutable` values (issuer, amounts, …) have a different codehash per
+instance, so each one would need its own `bindContract` transaction. Instead, evaluate them read-only with an
+explicitly chosen workflow: `evaluateXmlWith(workflowId, target, caller, onlyEnabled)`,
+`evaluateWith(workflowId, target, caller)` and `nextStepWith(workflowId, target, caller)` ignore the binding and
+need no transaction per product. The Spring Boot endpoint takes `workflow=<id>` for this (section 5).
 
 A complete script: `sequencer-demo/scripts/lib/system.js`.
 
@@ -253,7 +261,7 @@ sequencer:
 
 | Method | Path | Result |
 |---|---|---|
-| GET | `{base-path}/contracts/{product}/steps?caller=0x…&onlyEnabled=false[&registry=0x…][&sequencer=0x…]` | XML rendered on chain (`application/xml`), passed through unchanged |
+| GET | `{base-path}/contracts/{product}/steps?caller=0x…&onlyEnabled=false[&registry=0x…][&sequencer=0x…][&workflow=<id>]` | XML rendered on chain (`application/xml`), passed through unchanged |
 | GET | `{base-path}/contracts/{product}/steps-xml?…` | same as `/steps` with the same parameters, e.g. for links in a browser |
 | GET | `{base-path}/contracts/{product}/sequencer[?registry=0x…]` | `{"product": "0x…", "sequencer": "0x…"}` |
 | GET | `{base-path}/registries/{registry}/sequencer-of/{target}` | `{"registry": "0x…", "target": "0x…", "sequencer": "0x…"}` from `ISequencerRegistry.sequencerOf(target)` |
@@ -265,15 +273,19 @@ sequencer:
   - Giving both `sequencer` and `registry` is rejected with 400 (possibly contradicting information).
   - Without both, the order is: the product's own `sequencer()`, then `sequencer.registry-address`, then
     `sequencer.sequencer-address`, then `sequencer.factory-address`.
+- **Choosing the workflow:** by default the sequencer uses the workflow bound to the product (`bindContract` /
+  `bindCodehash`); unbound products fail with 422 `No workflow bound to target`. With `workflow=<id>` the product
+  is evaluated with that workflow instead (`evaluateXmlWith`, read-only, no binding needed); combinable with
+  `sequencer` and `registry`. An unknown id fails with 422 `Unknown workflow`.
 - **Registry keyed by factory:** if your registry maps factories (not products) to sequencers, resolve the
   sequencer of the factory first and pass it on. Products and factories need no changes for this:
   ```
   GET {base-path}/registries/{registry}/sequencer-of/{factory}          -> {"sequencer": "0xSEQ…"}
-  GET {base-path}/contracts/{product}/steps?caller=0x…&sequencer=0xSEQ…
+  GET {base-path}/contracts/{product}/steps?caller=0x…&sequencer=0xSEQ…[&workflow=<id>]
   ```
 - **Errors** are returned as `{"error": "…"}`: 422 with the contract's revert reason, 400 for invalid input.
 - **No signing:** the starter never signs transactions and holds no keys. The user's wallet sends `to` + `data`.
-- **Your own code:** inject `SequencerClient` (`stepsXml(product, caller, onlyEnabled)`, `sequencerOf(product)`)
+- **Your own code:** inject `SequencerClient` (`stepsXml(product, caller, onlyEnabled[, workflowId])`, `sequencerOf(product)`)
   or `TransactionEncoder`. Every bean can be replaced by defining your own (`@ConditionalOnMissingBean`).
 - **Component scanning:** do not scan the package `com.julius.sequencer` from your application. The beans
   come from the auto-configuration, and scanning would bypass `sequencer.api.enabled`.

@@ -89,6 +89,36 @@ describe("ContractSequencer", function () {
         .to.be.revertedWith("No workflow bound to target");
     });
 
+    it("evaluates unbound targets read-only with an explicitly chosen workflow", async function () {
+      const system = await loadFixture(deploySystem);
+      const { bond } = await createBond(system);
+      const target = await bond.getAddress();
+      const caller = system.issuer.address;
+      // published, but neither the bond nor its codehash is bound (e.g. products whose code differs per instance)
+      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      await v2.setXmlRenderer(await system.xmlRenderer.getAddress());
+      await publishWorkflow(v2, system.workflow);
+      expect(await v2.hasWorkflow(target)).to.equal(false);
+      await expect(v2["evaluateXml(address,address,bool)"](target, caller, false)).to.be.revertedWith("No workflow bound to target");
+
+      const strip = (xml) => xml.replace(/sequencer="0x[0-9a-f]{40}"/, "").replace(/timestamp="[^"]*"/, "");
+      for (const onlyEnabled of [false, true]) {
+        expect(strip(await v2.evaluateXmlWith("smart-bond", target, caller, onlyEnabled)))
+          .to.equal(strip(await system.sequencer["evaluateXml(address,address,bool)"](target, caller, onlyEnabled)));
+      }
+      const [found, step] = await v2.nextStepWith("smart-bond", target, caller);
+      const [boundFound, boundStep] = await system.sequencer.nextStep(target, caller);
+      expect(found).to.equal(boundFound);
+      expect(step.id).to.equal(boundStep.id);
+      expect(await v2.hasWorkflow(target)).to.equal(false); // nothing was written
+
+      await expect(v2.evaluateXmlWith("unknown", target, caller, false)).to.be.revertedWith("Unknown workflow");
+      await expect(v2.nextStepWith("unknown", target, caller)).to.be.revertedWith("Unknown workflow");
+      const noRenderer = await ethers.deployContract("ContractSequencer", [], system.operator);
+      await publishWorkflow(noRenderer, system.workflow);
+      await expect(noRenderer.evaluateXmlWith("smart-bond", target, caller, false)).to.be.revertedWith("No XML renderer set");
+    });
+
     it("only the owner can change definitions and bindings", async function () {
       const system = await loadFixture(deploySystem);
       const s = system.sequencer.connect(system.outsider);
