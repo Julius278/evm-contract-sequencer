@@ -24,7 +24,7 @@ import "./ISequencerXmlRenderer.sol";
  */
 contract SequencerXmlRenderer is ISequencerXmlRenderer {
 
-    string public constant VERSION = "1.6.0";
+    string public constant VERSION = "1.7.0";
 
     bytes16 private constant HEX = "0123456789abcdef";
 
@@ -377,7 +377,26 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
         if (t == keccak256("string")) return abi.decode(value, (string));
         if (_startsWith(paramType, "uint")) return _uint(abi.decode(value, (uint256)));
         if (_startsWith(paramType, "int")) return _int(abi.decode(value, (int256)));
+        if (t == keccak256("bytes")) return _hex(abi.decode(value, (bytes)));
+        uint256 n = _fixedBytesLength(paramType);
+        if (n > 0 && value.length >= 32) {
+            // bytesN is left-aligned in its 32-byte word: only the first N bytes are the value
+            bytes memory fixedValue = new bytes(n);
+            for (uint256 i = 0; i < n; i++) fixedValue[i] = value[i];
+            return _hex(fixedValue);
+        }
         return _hex(value);
+    }
+
+    /// @dev N for "bytes1".."bytes32", 0 for any other type
+    function _fixedBytesLength(string memory paramType) internal pure returns (uint256 n) {
+        bytes memory t = bytes(paramType);
+        if (t.length < 6 || t.length > 7 || !_startsWith(paramType, "bytes")) return 0;
+        for (uint256 i = 5; i < t.length; i++) {
+            if (t[i] < "0" || t[i] > "9") return 0;
+            n = n * 10 + uint8(t[i]) - 48;
+        }
+        if (n > 32) return 0;
     }
 
     function _format(uint256 value, string memory kind) internal pure returns (string memory) {
