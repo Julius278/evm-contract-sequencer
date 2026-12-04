@@ -238,7 +238,7 @@
 
   function addParamRow(p = {}) {
     const tr = document.createElement("tr");
-    tr.dataset.on = p.on || "product"; // read on the step target (evmstate:target) or the product; kept as loaded
+    tr.dataset.on = p.on || "product"; // read on the step callee (evmstate:callee) or the product; kept as loaded
     const source = p.source || "input";
     tr.innerHTML = `
       <td><input data-f="name" value="${esc(p.name)}" aria-label="name"></td>
@@ -261,7 +261,7 @@
       const f = (n) => tr.querySelector(`[data-f="${n}"]`);
       const source = f("source").value, read = source === "read" || source === "reference";
       return `  <wf:param${a("type", f("type").value.trim())}${a("name", f("name").value.trim())}${a("description", f("description").value)}`
-        + (read && tr.dataset.on === "target" ? ' on="target"' : "")
+        + (read && tr.dataset.on === "callee" ? ' on="callee"' : "")
         + (read ? `${a("evmstate:call", f("call").value.trim())}${a("arg", f("arg").value.trim())}${source === "reference" ? ' reference="true"' : ""}` : "")
         + (source === "constant" ? ` value="${esc(f("value").value)}"` : "") + (f("required").checked ? ' required="true"' : "") + "/>";
     });

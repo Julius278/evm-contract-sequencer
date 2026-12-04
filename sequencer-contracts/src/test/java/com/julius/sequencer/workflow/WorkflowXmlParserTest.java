@@ -178,22 +178,22 @@ class WorkflowXmlParserTest {
 	}
 
 	@Test
-	void parsesStepTargetsReadsOnTheTargetAndArgumentReads() throws Exception {
+	void parsesCalleesReadsOnTheTargetAndArgumentReads() throws Exception {
 		WorkflowDefinition wf;
 		try (var in = getClass().getResourceAsStream("/workflows/dvp-bond-workflow.xml")) {
 			wf = WorkflowXmlParser.parse(in, "dvp-bond-workflow.xml");
 		}
 		var asset = wf.steps().get(0);
 		var incept = wf.steps().get(1);
-		assertThat(asset.targetCall()).isNull();
-		assertThat(incept.targetCall()).isEqualTo("paymentContract()(address)");
+		assertThat(asset.calleeCall()).isNull();
+		assertThat(incept.calleeCall()).isEqualTo("paymentContract()(address)");
 
 		var status = incept.guards().get(1);
-		assertThat(status.onTarget()).isTrue();
+		assertThat(status.onCallee()).isTrue();
 		assertThat(status.argKind()).isEqualTo(ArgKind.PRODUCT_READ);
 		assertThat(status.argCall()).isEqualTo("currentTransferId()(uint256)");
 		assertThat(status.arg()).isEqualTo(new BigInteger(1, com.julius.sequencer.abi.EvmCall.parse("currentTransferId()(uint256)").selector()));
-		assertThat(WorkflowXmlWriter.describe(status)).isEqualTo("target.paymentStatus(uint256)(uint8)(currentTransferId()(uint256)) eq 0");
+		assertThat(WorkflowXmlWriter.describe(status)).isEqualTo("callee.paymentStatus(uint256)(uint8)(currentTransferId()(uint256)) eq 0");
 
 		var callback = incept.params().get(5);
 		assertThat(callback.constant()).isEqualTo(WorkflowDefinition.Param.SELF);
@@ -202,9 +202,9 @@ class WorkflowXmlParserTest {
 		assertThat(encoded.constantValue).isEmpty();
 
 		ContractSequencer.StepInput input = WorkflowPublisher.toContract(wf, incept);
-		assertThat(input.targetCall).isEqualTo("paymentContract()(address)");
-		assertThat(input.targetSelector).isEqualTo(com.julius.sequencer.abi.EvmCall.parse("paymentContract()(address)").selector());
-		assertThat(input.guards.get(1).onTarget).isTrue();
+		assertThat(input.calleeCall).isEqualTo("paymentContract()(address)");
+		assertThat(input.calleeSelector).isEqualTo(com.julius.sequencer.abi.EvmCall.parse("paymentContract()(address)").selector());
+		assertThat(input.guards.get(1).onCallee).isTrue();
 
 		// written and parsed again: same definition
 		WorkflowDefinition again = WorkflowXmlParser.parse(
@@ -213,7 +213,7 @@ class WorkflowXmlParserTest {
 	}
 
 	@Test
-	void rejectsInvalidStepTargets() {
+	void rejectsInvalidCallees() {
 		String step = """
 				  <wf:state evmstate:call="processState()(uint8)"><wf:value index="0" name="A"/></wf:state>
 				  <wf:steps>
@@ -222,12 +222,12 @@ class WorkflowXmlParserTest {
 				      <wf:guard %s evmstate:call="paymentStatus(uint256)(uint8)" arg="%s" op="eq" value="0"/>
 				    </wf:step>
 				  </wf:steps>""";
-		String target = "evmstate:target=\"paymentContract()(address)\"";
-		assertThat(parse(step.formatted(target, "on=\"target\"", "currentTransferId()(uint256)")).steps()).hasSize(1);
-		assertThatThrownBy(() -> parse(step.formatted("", "on=\"target\"", "1"))).hasMessageContaining("needs evmstate:target");
-		assertThatThrownBy(() -> parse(step.formatted("evmstate:target=\"paymentContract()(uint256)\"", "", "1")))
+		String callee = "evmstate:callee=\"paymentContract()(address)\"";
+		assertThat(parse(step.formatted(callee, "on=\"callee\"", "currentTransferId()(uint256)")).steps()).hasSize(1);
+		assertThatThrownBy(() -> parse(step.formatted("", "on=\"callee\"", "1"))).hasMessageContaining("needs evmstate:callee");
+		assertThatThrownBy(() -> parse(step.formatted("evmstate:callee=\"paymentContract()(uint256)\"", "", "1")))
 				.hasMessageContaining("returning address");
-		assertThatThrownBy(() -> parse(step.formatted(target, "", "currentTransferId()(string)"))).hasMessageContaining("32-byte");
-		assertThatThrownBy(() -> parse(step.formatted(target, "on=\"elsewhere\"", "1"))).hasMessageContaining("on must be");
+		assertThatThrownBy(() -> parse(step.formatted(callee, "", "currentTransferId()(string)"))).hasMessageContaining("32-byte");
+		assertThatThrownBy(() -> parse(step.formatted(callee, "on=\"elsewhere\"", "1"))).hasMessageContaining("on must be");
 	}
 }

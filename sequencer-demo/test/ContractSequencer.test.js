@@ -513,7 +513,7 @@ describe("ContractSequencer", function () {
       ];
       const steps = texts.map((label, i) => ({
         id: `s${i}`, label, transact: "x()", fromStateMask: ethers.MaxUint256, toState: 0, roleMask: 0, optional: true,
-        params: [], guards: [], api: { method: "", url: "", description: "", params: [] }, targetSelector: "0x00000000", targetCall: "",
+        params: [], guards: [], api: { method: "", url: "", description: "", params: [] }, calleeSelector: "0x00000000", calleeCall: "",
       }));
       const selector = bond.interface.getFunction("processState").selector;
       await system.sequencer.defineWorkflow({ id: "escape-test", name: "Escape <&> test", stateSelector: selector,

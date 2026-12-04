@@ -71,9 +71,9 @@ public final class WorkflowXmlParser {
 		if (rolesElement != null) {
 			for (Element role : children(rolesElement, "role")) {
 				Condition condition = condition(role, source);
-				if (condition.onTarget()) {
+				if (condition.onCallee()) {
 					throw new IllegalArgumentException(source + ": role " + role.getAttribute("name")
-							+ ": roles are read on the product, on=\"target\" is not possible");
+							+ ": roles are read on the product, on=\"callee\" is not possible");
 				}
 				roles.add(new Role(role.getAttribute("name"), condition));
 			}
@@ -87,16 +87,16 @@ public final class WorkflowXmlParser {
 			List<Condition> guards = children(step, "guard").stream().map(g -> condition(g, source)).toList();
 			Element apiElement = optional(step, "api");
 			WorkflowDefinition.Api api = apiElement == null ? null : api(apiElement, step.getAttribute("id"), source);
-			String targetCall = target(step, source);
-			boolean onTarget = params.stream().anyMatch(Param::onTarget) || guards.stream().anyMatch(Condition::onTarget)
-					|| (api != null && api.params().stream().anyMatch(Param::onTarget));
-			if (onTarget && targetCall == null) {
-				throw new IllegalArgumentException(source + ": step " + step.getAttribute("id") + ": on=\"target\" needs evmstate:target on the step");
+			String calleeCall = callee(step, source);
+			boolean onCallee = params.stream().anyMatch(Param::onCallee) || guards.stream().anyMatch(Condition::onCallee)
+					|| (api != null && api.params().stream().anyMatch(Param::onCallee));
+			if (onCallee && calleeCall == null) {
+				throw new IllegalArgumentException(source + ": step " + step.getAttribute("id") + ": on=\"callee\" needs evmstate:callee on the step");
 			}
 			steps.add(new Step(step.getAttribute("id"),
 					step.hasAttribute("label") ? step.getAttribute("label") : step.getAttribute("id"),
 					transact, params, words(step.getAttribute("from")), step.getAttribute("to"),
-					words(step.getAttribute("roles")), Boolean.parseBoolean(step.getAttribute("optional")), guards, api, targetCall));
+					words(step.getAttribute("roles")), Boolean.parseBoolean(step.getAttribute("optional")), guards, api, calleeCall));
 		}
 
 		WorkflowDefinition wf = new WorkflowDefinition(root.getAttribute("id"), root.getAttribute("name"), stateCall,
@@ -115,8 +115,8 @@ public final class WorkflowXmlParser {
 
 	/**
 	 * Parses a single {@code <wf:api>} element (e.g. edited in an admin UI). The element may omit the namespace
-	 * declarations; they are added if missing. The step is not known here: parameters with {@code on="target"} are
-	 * only accepted by the contract (setStepApi) if the step has an evmstate:target.
+	 * declarations; they are added if missing. The step is not known here: parameters with {@code on="callee"} are
+	 * only accepted by the contract (setStepApi) if the step has an evmstate:callee.
 	 */
 	public static WorkflowDefinition.Api parseApi(String apiXml, String stepId) {
 		String xml = apiXml.contains("xmlns:wf=") ? apiXml
@@ -153,34 +153,34 @@ public final class WorkflowXmlParser {
 		return new WorkflowDefinition.Api(method, url, e.getAttribute("description"), params);
 	}
 
-	/** evmstate:target of a step: view without arguments on the product returning an address; null if not given. */
-	private static String target(Element step, String source) {
-		String call = step.getAttributeNS(EVMSTATE_NS, "target");
+	/** evmstate:callee of a step: view without arguments on the product returning an address; null if not given. */
+	private static String callee(Element step, String source) {
+		String call = step.getAttributeNS(EVMSTATE_NS, "callee");
 		if (call.isEmpty()) {
 			return null;
 		}
 		EvmCall parsed = EvmCall.parse(call);
 		if (!parsed.inputs().isEmpty() || !parsed.outputs().equals(List.of("address"))) {
-			throw new IllegalArgumentException(source + ": step " + step.getAttribute("id") + ": evmstate:target " + call
+			throw new IllegalArgumentException(source + ": step " + step.getAttribute("id") + ": evmstate:callee " + call
 					+ " must be a view without arguments returning address");
 		}
 		return call;
 	}
 
-	/** on="target": the read runs on the step's target contract; on="product" (default): on the product. */
-	private static boolean onTarget(Element e, String source) {
+	/** on="callee": the read runs on the step's callee; on="product" (default): on the product. */
+	private static boolean onCallee(Element e, String source) {
 		String on = e.getAttribute("on");
-		if (!on.isEmpty() && !on.equals("product") && !on.equals("target")) {
-			throw new IllegalArgumentException(source + ": on must be product or target, got " + on);
+		if (!on.isEmpty() && !on.equals("product") && !on.equals("callee")) {
+			throw new IllegalArgumentException(source + ": on must be product or callee, got " + on);
 		}
-		return on.equals("target");
+		return on.equals("callee");
 	}
 
 	private static Param param(Element e, String source) {
 		String type = e.getAttribute("type");
 		String name = e.getAttribute("name");
 		boolean byReference = Boolean.parseBoolean(e.getAttribute("reference"));
-		boolean onTarget = onTarget(e, source);
+		boolean onCallee = onCallee(e, source);
 		String call = e.getAttributeNS(EVMSTATE_NS, "call");
 		if (!call.isEmpty()) {
 			EvmCall parsed = EvmCall.parse(call);
@@ -192,13 +192,13 @@ public final class WorkflowXmlParser {
 				throw new IllegalArgumentException(source + ": " + call + ": references must be reads without argument");
 			}
 			return new Param(type, name, e.getAttribute("description"), call, arg.kind(), arg.value(), arg.call(), null, byReference,
-					Boolean.parseBoolean(e.getAttribute("required")), onTarget);
+					Boolean.parseBoolean(e.getAttribute("required")), onCallee);
 		}
 		if (byReference) {
 			throw new IllegalArgumentException(source + ": parameter " + name + ": reference=\"true\" needs an evmstate:call");
 		}
-		if (onTarget) {
-			throw new IllegalArgumentException(source + ": parameter " + name + ": on=\"target\" needs an evmstate:call");
+		if (onCallee) {
+			throw new IllegalArgumentException(source + ": parameter " + name + ": on=\"callee\" needs an evmstate:call");
 		}
 		String constant = e.hasAttribute("value") ? e.getAttribute("value") : null;
 		if (Param.SELF.equals(constant) && !type.equals("address")) {
@@ -220,7 +220,7 @@ public final class WorkflowXmlParser {
 		};
 		BigInteger operand = kind == OperandKind.CONSTANT ? number(value) : BigInteger.ZERO;
 		return new Condition(call, arg.kind(), arg.value(), arg.call(), op, kind, operand, e.getAttribute("description"),
-				onTarget(e, source));
+				onCallee(e, source));
 	}
 
 	private record Arg(ArgKind kind, BigInteger value, String call) {

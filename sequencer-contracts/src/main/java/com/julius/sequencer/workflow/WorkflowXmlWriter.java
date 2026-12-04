@@ -77,8 +77,8 @@ public final class WorkflowXmlWriter {
 					step.setAttribute("optional", "true");
 				}
 				step.setAttribute("transact", s.transact());
-			if (s.targetCall() != null) {
-				step.setAttributeNS(EVMSTATE, "evmstate:target", s.targetCall());
+			if (s.calleeCall() != null) {
+				step.setAttributeNS(EVMSTATE, "evmstate:callee", s.calleeCall());
 			}
 				params(doc, step, s.params(), false);
 				for (Condition g : s.guards()) {
@@ -115,8 +115,8 @@ public final class WorkflowXmlWriter {
 			if (!p.description().isEmpty()) {
 				param.setAttribute("description", p.description());
 			}
-			if (p.onTarget()) {
-				param.setAttribute("on", "target");
+			if (p.onCallee()) {
+				param.setAttribute("on", "callee");
 			}
 			if (p.call() != null) {
 				param.setAttributeNS(EVMSTATE, "evmstate:call", p.call());
@@ -134,8 +134,8 @@ public final class WorkflowXmlWriter {
 	}
 
 	private static void condition(Element e, Condition c) {
-		if (c.onTarget()) {
-			e.setAttribute("on", "target");
+		if (c.onCallee()) {
+			e.setAttribute("on", "callee");
 		}
 		e.setAttributeNS(EVMSTATE, "evmstate:call", c.call());
 		arg(e, c.argKind(), c.arg(), c.argCall());
@@ -170,7 +170,7 @@ public final class WorkflowXmlWriter {
 	/** Short text of a condition, e.g. {@code issuer()(address) eq $caller} or {@code balanceOf(address)($caller) gt 0}. */
 	public static String describe(Condition c) {
 		String arg = argText(c.argKind(), c.arg(), c.argCall());
-		return (c.onTarget() ? "target." : "") + c.call() + (arg.isEmpty() ? "" : "(" + arg + ")") + " " + c.op().symbol() + " " + operand(c);
+		return (c.onCallee() ? "callee." : "") + c.call() + (arg.isEmpty() ? "" : "(" + arg + ")") + " " + c.op().symbol() + " " + operand(c);
 	}
 
 	private static String operand(Condition c) {
