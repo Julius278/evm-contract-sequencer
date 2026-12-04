@@ -16,13 +16,15 @@ pragma solidity ^0.8.20;
  */
 interface IContractSequencer {
 
-    enum ArgKind { None, Caller, Constant }
+    /// @dev Argument of a read: none, the caller, a constant, the product address ($self) or the 32-byte
+    /// result of a view without arguments on the product (ProductRead: arg = its selector).
+    enum ArgKind { None, Caller, Constant, Self, ProductRead }
 
     enum Op { Eq, Neq, Gt, Gte, Lt, Lte }
 
     enum OperandKind { Constant, Caller, Now }
 
-    enum SourceKind { None, Constant, Read }
+    enum SourceKind { None, Constant, Read, Self }
 
     enum Status { ActionAvailable, WaitingForOtherParty, WaitingForCondition, Final }
 
@@ -35,6 +37,7 @@ interface IContractSequencer {
         uint256 operand;          // used when operandKind == Constant
         string call;              // evmstate:call notation, informational
         string description;
+        bool onTarget;            // read on the step's target contract instead of the product
     }
 
     struct Param {
@@ -49,6 +52,7 @@ interface IContractSequencer {
         bytes constantValue;      // SourceKind.Constant: ABI-encoded value
         bool byReference;         // SourceKind.Read: only the reference (call) is returned, never the value
         bool required;            // the client must provide a value (transaction parameters always are)
+        bool onTarget;            // SourceKind.Read on the step's target contract instead of the product
     }
 
     /// @notice Role of a workflow definition: a condition on the caller.
@@ -78,6 +82,8 @@ interface IContractSequencer {
         Param[] params;
         Condition[] guards;
         ApiInput api;             // optional API endpoint (method empty = none)
+        bytes4 targetSelector;    // view on the product returning the contract the step is sent to; 0 = the product
+        string targetCall;        // evmstate:call notation of that view, e.g. "paymentContract()(address)"
     }
 
     /// @notice Complete workflow definition, written with a single defineWorkflow transaction.
@@ -101,6 +107,7 @@ interface IContractSequencer {
         uint8 operandKind;
         uint256 expected;
         bool satisfied;
+        bool onTarget;
     }
 
     struct ParamResult {
@@ -112,6 +119,7 @@ interface IContractSequencer {
         bool hasValue;
         bytes value;              // ABI-encoded suggested value (decode with paramType)
         bool required;
+        bool onTarget;            // source is read on the step's target (also for references)
     }
 
     struct ApiResult {
@@ -137,6 +145,9 @@ interface IContractSequencer {
         bool enabled;
         GuardResult[] guards;
         ApiResult api;
+        address target;           // contract to send the transaction to (the product unless targetCall is set);
+                                  // address(0) if targetCall could not be read (the step is then not enabled)
+        string targetCall;
     }
 
     struct SequencerResult {

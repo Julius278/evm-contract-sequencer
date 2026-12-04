@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Test workflow of DvpBondMock: delivery versus payment with the payment leg on an external payment
+  contract (DvpPaymentMock), modelled after FixedRateBond / DemoPayment of finmath smart-financial-contracts.
+
+  Step target: evmstate:target="paymentContract()(address)" sends the step to the contract that this view
+    of the product returns, instead of the product. The result carries the resolved address (target="0x...").
+  on="target": a guard or parameter read on the step target instead of the product.
+  arg: $caller, $self (the product address), a number, or a view without arguments on the product whose
+    32-byte result is passed, e.g. arg="currentTransferId()(uint256)".
+  value="$self": parameter with the product address (e.g. the callback of the payment contract).
+  Settlement (completeInception, settle) is done by the payment operator, so there is no step for it.
+-->
+<wf:workflow
+    xmlns:wf="urn:evm-contract-sequencer:workflow:1.0"
+    xmlns:evmstate="urn:evm:state:1.0"
+    id="dvp-bond"
+    name="Bond with external payment contract">
+
+    <wf:state evmstate:call="processState()(uint8)">
+        <wf:value index="0" name="Undelivered"/>
+        <wf:value index="1" name="Outstanding" final="true"/>
+    </wf:state>
+
+    <wf:roles>
+        <wf:role name="issuer" evmstate:call="issuer()(address)" op="eq" value="$caller"/>
+        <wf:role name="buyer" evmstate:call="buyer()(address)" op="eq" value="$caller"/>
+    </wf:roles>
+
+    <wf:steps>
+        <wf:step id="inceptAssetTransfer" label="Incept the delivery of the bond" from="Undelivered" to="Undelivered"
+                 roles="buyer" transact="inceptTransfer(uint256,bytes)">
+            <wf:param type="uint256" name="id" evmstate:call="currentTransferId()(uint256)"/>
+            <wf:param type="bytes" name="transaction" description="Transaction data of the exchange"/>
+            <wf:guard evmstate:call="lockState()(uint8)" op="eq" value="0" description="No transfer active"/>
+        </wf:step>
+
+        <wf:step id="inceptPaymentTransfer" label="Incept the payment" from="Undelivered" to="Undelivered"
+                 roles="issuer" transact="inceptTransfer(uint256,int256,address,address,bytes,address)"
+                 evmstate:target="paymentContract()(address)">
+            <wf:param type="uint256" name="id" evmstate:call="currentTransferId()(uint256)"/>
+            <wf:param type="int256" name="amount" evmstate:call="paymentAmount()(int256)"/>
+            <wf:param type="address" name="from" evmstate:call="buyer()(address)"/>
+            <wf:param type="address" name="to" evmstate:call="issuer()(address)"/>
+            <wf:param type="bytes" name="transaction" description="Same transaction data as the asset transfer"/>
+            <wf:param type="address" name="callback" value="$self"/>
+            <wf:guard evmstate:call="lockState()(uint8)" op="eq" value="1" description="Asset transfer incepted"/>
+            <wf:guard on="target" evmstate:call="paymentStatus(uint256)(uint8)" arg="currentTransferId()(uint256)"
+                      op="eq" value="0" description="Payment not incepted yet"/>
+        </wf:step>
+
+        <wf:step id="approvePayment" label="Approve the payment" from="Undelivered" to="Undelivered"
+                 roles="buyer" transact="approvePayment(uint256)" evmstate:target="paymentContract()(address)">
+            <wf:param type="uint256" name="id" evmstate:call="currentTransferId()(uint256)"/>
+            <wf:guard on="target" evmstate:call="paymentStatus(uint256)(uint8)" arg="currentTransferId()(uint256)"
+                      op="eq" value="2" description="Payment ready"/>
+            <wf:guard on="target" evmstate:call="isApproved(uint256)(bool)" arg="currentTransferId()(uint256)"
+                      op="eq" value="false" description="Not approved yet"/>
+        </wf:step>
+    </wf:steps>
+</wf:workflow>

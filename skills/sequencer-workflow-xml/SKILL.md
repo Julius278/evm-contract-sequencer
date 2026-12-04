@@ -10,7 +10,8 @@ state and views via `staticcall` and returns the possible and the next steps. Wh
 **workflow definition** written in XML. This skill derives that XML from the product's Solidity code.
 
 Read `references/workflow-format.md` (complete format and rules) before writing XML, and use
-`references/example-smart-bond-workflow.xml` as the model for style and comments.
+`references/example-smart-bond-workflow.xml` as the model for style and comments
+(`references/example-dvp-bond-workflow.xml` for steps on another contract, e.g. an external payment contract).
 
 ## Input
 
@@ -23,7 +24,7 @@ only names the contract, find the file. If an ABI or a Hardhat artifact exists, 
    - Find the enum that holds the lifecycle and the state variable of that enum type.
    - Find a view that returns it: a public state variable such as `processState()(uint8)`, or a getter
      such as `getTradeState()(uint8)`. Enums are returned as `uint8`.
-   - No such view: this is a gap (step 8). Do not invent one in the XML without listing it.
+   - No such view: this is a gap (step 10). Do not invent one in the XML without listing it.
    - States are the enum members in declaration order (`index` 0..n-1).
    - A state is `final="true"` when no function can leave it (no transition out, e.g. Matured, Terminated).
 
@@ -74,30 +75,56 @@ only names the contract, find the file. If an ABI or a Hardhat artifact exists, 
      read from the product when the transaction is encoded.
    - No source = user input; say in `description` what to enter (sign conventions, units).
 
-6. **API endpoints (optional).** If the business process also offers an HTTP API for a step (e.g. an
+6. **Other contracts (optional).** Check whether the product depends on other contracts for some steps,
+   e.g. an external payment contract for delivery versus payment, an escrow or an asset token. Signs:
+   immutable or stored addresses such as `paymentContract`, callbacks (`onPaid`, `transferWithKey`,
+   `onInceptionCompleted`), `require(msg.sender == paymentContract)`, interfaces of other contracts.
+   - Steps users send to that contract go into the same workflow with
+     `evmstate:target="paymentContract()(address)"`; their guards and suggested values read there with
+     `on="target"`. Arguments can be reads on the product (`arg="currentTransferId()(uint256)"`), the
+     product address is `$self`. See "Steps on another contract" in `references/workflow-format.md`.
+   - Read the other contract's source as well (ask for it if it is not available). Its functions decide
+     `transact`, the parameters and the guards of these steps.
+   - Steps done by an operator, oracle or the other contract itself (completion, settlement, key release)
+     get no step.
+   - **Ask the user** (bundled, before writing these steps) when:
+     - the product has no public getter for the other contract's address (`evmstate:target` needs one);
+     - the id the other contract uses for this product (transfer, payment or settlement id) has no
+       argument-free getter on the product;
+     - a needed view of the other contract takes two or more inputs (e.g. `stateOf(callback, id)`),
+       returns a tuple (e.g. `dvpPaymentContext()`), or needs an index the product does not expose
+       (e.g. the due coupon) - the sequencer cannot express these reads;
+     - the product has several state variables (agreement, position, lock state): which one is the
+       workflow state; the others become guards;
+     - it is unclear who sends a step (participant, operator) or whether a step is needed at all.
+     Offer the options: add a getter to the product (if its code may change), use another existing view,
+     or leave the step out / make it user input.
+
+7. **API endpoints (optional).** If the business process also offers an HTTP API for a step (e.g. an
    onboarding, booking or approval system), add `<wf:api method url description>` with its own `wf:param`
    list. Its parameters may differ from the transaction parameters; mark mandatory ones with `required="true"`.
    Only add it when the user names such an API or it is documented next to the contract; never invent URLs.
    An API endpoint can later be replaced on its own (`setStepApi`), without republishing the workflow.
 
-7. **Write the XML.**
+8. **Write the XML.**
    - File name: `<id>-workflow.xml`.
    - Start with a header comment naming the contract (file, version or commit if known).
    - `id` is lower-case-with-dashes, `name` is human readable, labels are short imperative phrases.
    - Follow `references/workflow-format.md` exactly. Do not invent elements or attributes.
 
-8. **Validate.** Run the validator if the npm package `evm-contract-sequencer` is available:
+9. **Validate.** Run the validator if the npm package `evm-contract-sequencer` is available:
    ```bash
    npx sequencer-validate-workflow path/to/<id>-workflow.xml --abi path/to/artifact-or-abi.json
    ```
    - Without `--abi` it checks the format; with `--abi` it also checks every read and `transact` against
-     the contract ABI.
+     the contract ABI. Steps with `evmstate:target` are checked with `--target-abi <abi.json>` of the other
+     contract (reads with `on="target"` and their `transact`).
    - In a Java project: `WorkflowXmlParser.parse(Path)` from `evm-contract-sequencer-contracts` applies
      the same format rules.
    - Fix every error. Check every "non-final states without steps" note: it is either a transient state
      (document it in a comment) or a missing step.
 
-9. **Report to the user**, briefly:
+10. **Report to the user**, briefly:
    - Mapping table: state → steps (role, guards).
    - **Gaps:** views or getters the contract needs for a complete workflow, each as a ready-to-paste
      Solidity snippet, plus a sentence on why it is needed. Typical gaps:
@@ -123,4 +150,6 @@ only names the contract, find the file. If an ABI or a Hardhat artifact exists, 
   - at most 256 states and 256 roles;
   - unsigned comparisons in guards (no negative constants in guards);
   - reads for roles and guards return one 32-byte value;
+  - at most one argument per read; argument reads are argument-free views on the product;
+  - one `evmstate:target` per step, read on the product (no chains such as `paymentContract().cashToken()`);
   - references are argument-free reads.

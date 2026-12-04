@@ -70,7 +70,12 @@ public final class WorkflowXmlParser {
 		Element rolesElement = optional(root, "roles");
 		if (rolesElement != null) {
 			for (Element role : children(rolesElement, "role")) {
-				roles.add(new Role(role.getAttribute("name"), condition(role, source)));
+				Condition condition = condition(role, source);
+				if (condition.onTarget()) {
+					throw new IllegalArgumentException(source + ": role " + role.getAttribute("name")
+							+ ": roles are read on the product, on=\"target\" is not possible");
+				}
+				roles.add(new Role(role.getAttribute("name"), condition));
 			}
 		}
 
@@ -81,11 +86,17 @@ public final class WorkflowXmlParser {
 			List<Param> params = children(step, "param").stream().map(p -> param(p, source).withRequired(true)).toList();
 			List<Condition> guards = children(step, "guard").stream().map(g -> condition(g, source)).toList();
 			Element apiElement = optional(step, "api");
+			WorkflowDefinition.Api api = apiElement == null ? null : api(apiElement, step.getAttribute("id"), source);
+			String targetCall = target(step, source);
+			boolean onTarget = params.stream().anyMatch(Param::onTarget) || guards.stream().anyMatch(Condition::onTarget)
+					|| (api != null && api.params().stream().anyMatch(Param::onTarget));
+			if (onTarget && targetCall == null) {
+				throw new IllegalArgumentException(source + ": step " + step.getAttribute("id") + ": on=\"target\" needs evmstate:target on the step");
+			}
 			steps.add(new Step(step.getAttribute("id"),
 					step.hasAttribute("label") ? step.getAttribute("label") : step.getAttribute("id"),
 					transact, params, words(step.getAttribute("from")), step.getAttribute("to"),
-					words(step.getAttribute("roles")), Boolean.parseBoolean(step.getAttribute("optional")), guards,
-					apiElement == null ? null : api(apiElement, step.getAttribute("id"), source)));
+					words(step.getAttribute("roles")), Boolean.parseBoolean(step.getAttribute("optional")), guards, api, targetCall));
 		}
 
 		WorkflowDefinition wf = new WorkflowDefinition(root.getAttribute("id"), root.getAttribute("name"), stateCall,
@@ -141,34 +152,64 @@ public final class WorkflowXmlParser {
 		return new WorkflowDefinition.Api(method, url, e.getAttribute("description"), params);
 	}
 
+	/** evmstate:target of a step: view without arguments on the product returning an address; null if not given. */
+	private static String target(Element step, String source) {
+		String call = step.getAttributeNS(EVMSTATE_NS, "target");
+		if (call.isEmpty()) {
+			return null;
+		}
+		EvmCall parsed = EvmCall.parse(call);
+		if (!parsed.inputs().isEmpty() || !parsed.outputs().equals(List.of("address"))) {
+			throw new IllegalArgumentException(source + ": step " + step.getAttribute("id") + ": evmstate:target " + call
+					+ " must be a view without arguments returning address");
+		}
+		return call;
+	}
+
+	/** on="target": the read runs on the step's target contract; on="product" (default): on the product. */
+	private static boolean onTarget(Element e, String source) {
+		String on = e.getAttribute("on");
+		if (!on.isEmpty() && !on.equals("product") && !on.equals("target")) {
+			throw new IllegalArgumentException(source + ": on must be product or target, got " + on);
+		}
+		return on.equals("target");
+	}
+
 	private static Param param(Element e, String source) {
 		String type = e.getAttribute("type");
 		String name = e.getAttribute("name");
 		boolean byReference = Boolean.parseBoolean(e.getAttribute("reference"));
+		boolean onTarget = onTarget(e, source);
 		String call = e.getAttributeNS(EVMSTATE_NS, "call");
 		if (!call.isEmpty()) {
 			EvmCall parsed = EvmCall.parse(call);
 			if (parsed.outputs().size() != 1 || !parsed.outputs().get(0).equals(type)) {
 				throw new IllegalArgumentException(source + ": " + call + " must return exactly the parameter type " + type);
 			}
-			Object[] arg = arg(e, call, parsed.inputs().size(), source);
-			if (byReference && arg[0] != ArgKind.NONE) {
+			Arg arg = arg(e, call, parsed.inputs().size(), source);
+			if (byReference && arg.kind() != ArgKind.NONE) {
 				throw new IllegalArgumentException(source + ": " + call + ": references must be reads without argument");
 			}
-			return new Param(type, name, e.getAttribute("description"), call, (ArgKind) arg[0], (BigInteger) arg[1], null, byReference,
-					Boolean.parseBoolean(e.getAttribute("required")));
+			return new Param(type, name, e.getAttribute("description"), call, arg.kind(), arg.value(), arg.call(), null, byReference,
+					Boolean.parseBoolean(e.getAttribute("required")), onTarget);
 		}
 		if (byReference) {
 			throw new IllegalArgumentException(source + ": parameter " + name + ": reference=\"true\" needs an evmstate:call");
 		}
+		if (onTarget) {
+			throw new IllegalArgumentException(source + ": parameter " + name + ": on=\"target\" needs an evmstate:call");
+		}
 		String constant = e.hasAttribute("value") ? e.getAttribute("value") : null;
-		return new Param(type, name, e.getAttribute("description"), null, ArgKind.NONE, BigInteger.ZERO, constant, false,
-				Boolean.parseBoolean(e.getAttribute("required")));
+		if (Param.SELF.equals(constant) && !type.equals("address")) {
+			throw new IllegalArgumentException(source + ": parameter " + name + ": value=\"$self\" needs type address");
+		}
+		return new Param(type, name, e.getAttribute("description"), null, ArgKind.NONE, BigInteger.ZERO, null, constant, false,
+				Boolean.parseBoolean(e.getAttribute("required")), false);
 	}
 
 	private static Condition condition(Element e, String source) {
 		String call = requireWordCall(e.getAttributeNS(EVMSTATE_NS, "call"), source);
-		Object[] arg = arg(e, call, EvmCall.parse(call).inputs().size(), source);
+		Arg arg = arg(e, call, EvmCall.parse(call).inputs().size(), source);
 		Op op = Op.of(e.hasAttribute("op") ? e.getAttribute("op") : "eq");
 		String value = e.hasAttribute("value") ? e.getAttribute("value") : "true";
 		OperandKind kind = switch (value) {
@@ -177,21 +218,46 @@ public final class WorkflowXmlParser {
 			default -> OperandKind.CONSTANT;
 		};
 		BigInteger operand = kind == OperandKind.CONSTANT ? number(value) : BigInteger.ZERO;
-		return new Condition(call, (ArgKind) arg[0], (BigInteger) arg[1], op, kind, operand, e.getAttribute("description"));
+		return new Condition(call, arg.kind(), arg.value(), arg.call(), op, kind, operand, e.getAttribute("description"),
+				onTarget(e, source));
 	}
 
-	private static Object[] arg(Element e, String call, int inputs, String source) {
+	private record Arg(ArgKind kind, BigInteger value, String call) {
+	}
+
+	/**
+	 * arg: $caller, $self (the product address), a number, or the evmstate:call of a view without arguments on the
+	 * product whose 32-byte result is passed (e.g. {@code currentTransferId()(uint256)}; value = its selector).
+	 */
+	private static Arg arg(Element e, String call, int inputs, String source) {
 		if (e.hasAttribute("arg")) {
 			if (inputs != 1) {
 				throw new IllegalArgumentException(source + ": arg given but " + call + " takes no single argument");
 			}
-			return "$caller".equals(e.getAttribute("arg")) ? new Object[] { ArgKind.CALLER, BigInteger.ZERO }
-					: new Object[] { ArgKind.CONSTANT, number(e.getAttribute("arg")) };
+			String value = e.getAttribute("arg");
+			if (value.equals("$caller")) {
+				return new Arg(ArgKind.CALLER, BigInteger.ZERO, null);
+			}
+			if (value.equals("$self")) {
+				return new Arg(ArgKind.SELF, BigInteger.ZERO, null);
+			}
+			if (value.startsWith("selector:0x") && value.length() == 19) {
+				// round trip of a read argument read back from the chain (see WorkflowXmlWriter.argText)
+				return new Arg(ArgKind.PRODUCT_READ, new BigInteger(value.substring(11), 16), null);
+			}
+			if (value.contains("(")) {
+				EvmCall read = EvmCall.parse(requireWordCall(value, source));
+				if (!read.inputs().isEmpty()) {
+					throw new IllegalArgumentException(source + ": arg " + value + " of " + call + " must be a view without arguments");
+				}
+				return new Arg(ArgKind.PRODUCT_READ, new BigInteger(1, read.selector()), value);
+			}
+			return new Arg(ArgKind.CONSTANT, number(value), null);
 		}
 		if (inputs != 0) {
 			throw new IllegalArgumentException(source + ": " + call + " needs an arg attribute");
 		}
-		return new Object[] { ArgKind.NONE, BigInteger.ZERO };
+		return new Arg(ArgKind.NONE, BigInteger.ZERO, null);
 	}
 
 	private static String requireWordCall(String call, String source) {

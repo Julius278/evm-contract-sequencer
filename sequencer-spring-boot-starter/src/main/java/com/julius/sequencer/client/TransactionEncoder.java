@@ -10,11 +10,13 @@ import com.julius.sequencer.abi.CalldataEncoder;
  * Encodes the calldata of a step. Arguments are plain values or references
  * {@code {"evmstate:call": "securityData()(string)"}}, which are read from the target contract just
  * before encoding - so values the workflow marks as reference (e.g. product terms) never travel
- * through the XML or the frontend.
+ * through the XML or the frontend. A reference may name the contract to read from with {@code "at"},
+ * e.g. the product while the step is sent to another contract (step target); default is {@code to}.
  */
 public class TransactionEncoder {
 
 	public static final String REFERENCE_KEY = "evmstate:call";
+	public static final String AT_KEY = "at";
 
 	private final ChainCalls calls;
 
@@ -30,7 +32,8 @@ public class TransactionEncoder {
 		List<Object> resolved = new ArrayList<>();
 		for (Object arg : args == null ? List.of() : args) {
 			if (arg instanceof Map<?, ?> map && map.get(REFERENCE_KEY) != null) {
-				resolved.add(calls.read(to, String.valueOf(map.get(REFERENCE_KEY))));
+				Object at = map.get(AT_KEY);
+				resolved.add(calls.read(at != null ? String.valueOf(at) : to, String.valueOf(map.get(REFERENCE_KEY))));
 			} else {
 				resolved.add(arg);
 			}

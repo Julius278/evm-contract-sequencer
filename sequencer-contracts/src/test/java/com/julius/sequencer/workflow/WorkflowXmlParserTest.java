@@ -77,10 +77,10 @@ class WorkflowXmlParserTest {
 				"defineWorkflow", java.util.List.of(input), java.util.List.of()));
 		// selector of the Solidity signature: web3j encodes the nested structs as the expected tuple types
 		String selector = org.web3j.crypto.Hash.sha3String(
-				"defineWorkflow((string,string,bytes4,string,string[],uint256,(string,(bytes4,uint8,uint256,uint8,uint8,uint256,string,string))[],"
-						+ "(string,string,string,uint256,uint8,uint256,bool,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool,bool)[],"
-						+ "(bytes4,uint8,uint256,uint8,uint8,uint256,string,string)[],"
-						+ "(string,string,string,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool,bool)[]))[]))").substring(0, 10);
+				"defineWorkflow((string,string,bytes4,string,string[],uint256,(string,(bytes4,uint8,uint256,uint8,uint8,uint256,string,string,bool))[],"
+						+ "(string,string,string,uint256,uint8,uint256,bool,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool,bool,bool)[],"
+						+ "(bytes4,uint8,uint256,uint8,uint8,uint256,string,string,bool)[],"
+						+ "(string,string,string,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool,bool,bool)[]),bytes4,string)[]))").substring(0, 10);
 		assertThat(data).startsWith(selector);
 	}
 
@@ -175,5 +175,59 @@ class WorkflowXmlParserTest {
 		String xml = "<wf:workflow xmlns:wf=\"urn:evm-contract-sequencer:workflow:1.0\" xmlns:evmstate=\"urn:evm:state:1.0\" id=\"x\" name=\"x\">"
 				+ body + "</wf:workflow>";
 		return WorkflowXmlParser.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), "test");
+	}
+
+	@Test
+	void parsesStepTargetsReadsOnTheTargetAndArgumentReads() throws Exception {
+		WorkflowDefinition wf;
+		try (var in = getClass().getResourceAsStream("/workflows/dvp-bond-workflow.xml")) {
+			wf = WorkflowXmlParser.parse(in, "dvp-bond-workflow.xml");
+		}
+		var asset = wf.steps().get(0);
+		var incept = wf.steps().get(1);
+		assertThat(asset.targetCall()).isNull();
+		assertThat(incept.targetCall()).isEqualTo("paymentContract()(address)");
+
+		var status = incept.guards().get(1);
+		assertThat(status.onTarget()).isTrue();
+		assertThat(status.argKind()).isEqualTo(ArgKind.PRODUCT_READ);
+		assertThat(status.argCall()).isEqualTo("currentTransferId()(uint256)");
+		assertThat(status.arg()).isEqualTo(new BigInteger(1, com.julius.sequencer.abi.EvmCall.parse("currentTransferId()(uint256)").selector()));
+		assertThat(WorkflowXmlWriter.describe(status)).isEqualTo("target.paymentStatus(uint256)(uint8)(currentTransferId()(uint256)) eq 0");
+
+		var callback = incept.params().get(5);
+		assertThat(callback.constant()).isEqualTo(WorkflowDefinition.Param.SELF);
+		ContractSequencer.Param encoded = WorkflowPublisher.toContract(callback);
+		assertThat(encoded.sourceKind).isEqualTo(BigInteger.valueOf(WorkflowDefinition.SourceKind.SELF.ordinal()));
+		assertThat(encoded.constantValue).isEmpty();
+
+		ContractSequencer.StepInput input = WorkflowPublisher.toContract(wf, incept);
+		assertThat(input.targetCall).isEqualTo("paymentContract()(address)");
+		assertThat(input.targetSelector).isEqualTo(com.julius.sequencer.abi.EvmCall.parse("paymentContract()(address)").selector());
+		assertThat(input.guards.get(1).onTarget).isTrue();
+
+		// written and parsed again: same definition
+		WorkflowDefinition again = WorkflowXmlParser.parse(
+				new ByteArrayInputStream(WorkflowXmlWriter.write(wf).getBytes(StandardCharsets.UTF_8)), "written");
+		assertThat(again.steps()).isEqualTo(wf.steps());
+	}
+
+	@Test
+	void rejectsInvalidStepTargets() {
+		String step = """
+				  <wf:state evmstate:call="processState()(uint8)"><wf:value index="0" name="A"/></wf:state>
+				  <wf:steps>
+				    <wf:step id="s" from="A" to="A" transact="pay(uint256)" %s>
+				      <wf:param type="uint256" name="id" evmstate:call="currentTransferId()(uint256)"/>
+				      <wf:guard %s evmstate:call="paymentStatus(uint256)(uint8)" arg="%s" op="eq" value="0"/>
+				    </wf:step>
+				  </wf:steps>""";
+		String target = "evmstate:target=\"paymentContract()(address)\"";
+		assertThat(parse(step.formatted(target, "on=\"target\"", "currentTransferId()(uint256)")).steps()).hasSize(1);
+		assertThatThrownBy(() -> parse(step.formatted("", "on=\"target\"", "1"))).hasMessageContaining("needs evmstate:target");
+		assertThatThrownBy(() -> parse(step.formatted("evmstate:target=\"paymentContract()(uint256)\"", "", "1")))
+				.hasMessageContaining("returning address");
+		assertThatThrownBy(() -> parse(step.formatted(target, "", "currentTransferId()(string)"))).hasMessageContaining("32-byte");
+		assertThatThrownBy(() -> parse(step.formatted(target, "on=\"elsewhere\"", "1"))).hasMessageContaining("on must be");
 	}
 }

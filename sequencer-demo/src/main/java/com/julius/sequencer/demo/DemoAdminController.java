@@ -189,11 +189,8 @@ public class DemoAdminController {
 		param.put("required", p.required());
 		param.put("source", p.call() != null ? (p.byReference() ? "reference" : "read") : p.constant() != null ? "constant" : "input");
 		param.put("call", p.call());
-		param.put("arg", switch (p.argKind()) {
-			case CALLER -> "$caller";
-			case CONSTANT -> p.arg().toString();
-			default -> "";
-		});
+		param.put("arg", com.julius.sequencer.workflow.WorkflowXmlWriter.argText(p.argKind(), p.arg(), p.argCall()));
+		param.put("on", p.onTarget() ? "target" : "product");
 		param.put("value", p.constant());
 		return param;
 	}

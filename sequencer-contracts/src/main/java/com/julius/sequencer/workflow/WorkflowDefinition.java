@@ -22,9 +22,13 @@ public record WorkflowDefinition(
 	public record Role(String name, Condition condition) {
 	}
 
-	/** @param api optional API endpoint offered in addition to the transaction (null = none) */
+	/**
+	 * @param api        optional API endpoint offered in addition to the transaction (null = none)
+	 * @param targetCall evmstate:target: view without arguments on the product returning the contract the step is
+	 *                   sent to (e.g. {@code paymentContract()(address)}); null = the product
+	 */
 	public record Step(String id, String label, String transact, List<Param> params, List<String> from, String to,
-			List<String> roles, boolean optional, List<Condition> guards, Api api) {
+			List<String> roles, boolean optional, List<Condition> guards, Api api, String targetCall) {
 	}
 
 	/**
@@ -40,26 +44,33 @@ public record WorkflowDefinition(
 	/**
 	 * @param call        evmstate:call the suggested value is read from (null: none)
 	 * @param argKind     argument of that read
-	 * @param constant    suggested constant value (null: none)
+	 * @param argCall     ArgKind.PRODUCT_READ: evmstate:call of the view on the product passed as argument
+	 *                    (arg holds its selector); null otherwise or if unknown (read back from the chain)
+	 * @param constant    suggested constant value (null: none); {@value #SELF}: the product address
 	 * @param byReference only the reference (call) is returned, never the value
 	 * @param required    the client must provide a value (always true for transaction parameters)
+	 * @param onTarget    the read runs on the step's target contract instead of the product
 	 */
 	public record Param(String type, String name, String description, String call, ArgKind argKind, BigInteger arg,
-			String constant, boolean byReference, boolean required) {
+			String argCall, String constant, boolean byReference, boolean required, boolean onTarget) {
+
+		/** Constant value meaning the address of the evaluated product. */
+		public static final String SELF = "$self";
 
 		Param withRequired(boolean value) {
-			return new Param(type, name, description, call, argKind, arg, constant, byReference, value);
+			return new Param(type, name, description, call, argKind, arg, argCall, constant, byReference, value, onTarget);
 		}
 	}
 
 	/** {@code <call>(arg) <op> <operand>}; enum ordinals match IContractSequencer.sol. */
-	public record Condition(String call, ArgKind argKind, BigInteger arg, Op op, OperandKind operandKind,
-			BigInteger operand, String description) {
+	public record Condition(String call, ArgKind argKind, BigInteger arg, String argCall, Op op, OperandKind operandKind,
+			BigInteger operand, String description, boolean onTarget) {
 	}
 
-	public enum ArgKind { NONE, CALLER, CONSTANT }
+	/** SELF: the product address; PRODUCT_READ: the 32-byte result of a view without arguments on the product. */
+	public enum ArgKind { NONE, CALLER, CONSTANT, SELF, PRODUCT_READ }
 
-	public enum SourceKind { NONE, CONSTANT, READ }
+	public enum SourceKind { NONE, CONSTANT, READ, SELF }
 
 	public enum Op {
 		EQ("eq"), NEQ("neq"), GT("gt"), GTE("gte"), LT("lt"), LTE("lte");

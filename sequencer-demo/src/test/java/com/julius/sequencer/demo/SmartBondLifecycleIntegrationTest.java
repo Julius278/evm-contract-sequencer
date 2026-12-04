@@ -212,7 +212,7 @@ class SmartBondLifecycleIntegrationTest {
 		for (int n = 0; n < 4; n++) {
 			for (var s : wf.steps()) {
 				steps.add(new com.julius.sequencer.workflow.WorkflowDefinition.Step(s.id() + "-" + n, s.label(), s.transact(), s.params(),
-						s.from(), s.to(), s.roles(), s.optional(), s.guards(), s.api()));
+						s.from(), s.to(), s.roles(), s.optional(), s.guards(), s.api(), s.targetCall()));
 			}
 		}
 		var big = new com.julius.sequencer.workflow.WorkflowDefinition("big", wf.name(), wf.stateCall(), wf.states(), wf.roles(), steps, "test");

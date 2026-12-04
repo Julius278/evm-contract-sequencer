@@ -229,7 +229,9 @@ public class WorkflowPublisher {
 		return new ContractSequencer.StepInput(step.id(), step.label(), step.transact(), wf.fromStateMask(step),
 				BigInteger.valueOf(wf.stateIndex(step.to())), wf.roleMask(step), step.optional(),
 				step.params().stream().map(WorkflowPublisher::toContract).toList(),
-				step.guards().stream().map(WorkflowPublisher::toContract).toList(), apiInput);
+				step.guards().stream().map(WorkflowPublisher::toContract).toList(), apiInput,
+				step.targetCall() != null ? EvmCall.parse(step.targetCall()).selector() : new byte[4],
+				step.targetCall() != null ? step.targetCall() : "");
 	}
 
 	/** null = no API endpoint (empty method). */
@@ -262,17 +264,18 @@ public class WorkflowPublisher {
 	static ContractSequencer.Condition toContract(Condition c) {
 		return new ContractSequencer.Condition(EvmCall.parse(c.call()).selector(),
 				BigInteger.valueOf(c.argKind().ordinal()), c.arg(), BigInteger.valueOf(c.op().ordinal()),
-				BigInteger.valueOf(c.operandKind().ordinal()), c.operand(), c.call(), c.description());
+				BigInteger.valueOf(c.operandKind().ordinal()), c.operand(), c.call(), c.description(), c.onTarget());
 	}
 
 	static ContractSequencer.Param toContract(Param p) {
-		SourceKind kind = p.call() != null ? SourceKind.READ : p.constant() != null ? SourceKind.CONSTANT : SourceKind.NONE;
+		SourceKind kind = p.call() != null ? SourceKind.READ : Param.SELF.equals(p.constant()) ? SourceKind.SELF
+				: p.constant() != null ? SourceKind.CONSTANT : SourceKind.NONE;
 		byte[] selector = p.call() != null ? EvmCall.parse(p.call()).selector() : new byte[4];
-		byte[] constant = p.constant() != null
+		byte[] constant = kind == SourceKind.CONSTANT
 				? Numeric.hexStringToByteArray(FunctionEncoder.encodeConstructor(List.of(CalldataEncoder.toType(p.type(), p.constant()))))
 				: new byte[0];
 		return new ContractSequencer.Param(p.type(), p.name(), p.description(), BigInteger.valueOf(kind.ordinal()), selector,
 				BigInteger.valueOf(p.argKind().ordinal()), p.arg(), p.call() != null ? p.call() : "", constant, p.byReference(),
-				p.required());
+				p.required(), p.onTarget());
 	}
 }

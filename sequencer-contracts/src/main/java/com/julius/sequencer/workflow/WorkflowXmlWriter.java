@@ -77,6 +77,9 @@ public final class WorkflowXmlWriter {
 					step.setAttribute("optional", "true");
 				}
 				step.setAttribute("transact", s.transact());
+			if (s.targetCall() != null) {
+				step.setAttributeNS(EVMSTATE, "evmstate:target", s.targetCall());
+			}
 				params(doc, step, s.params(), false);
 				for (Condition g : s.guards()) {
 					condition(child(doc, step, "guard"), g);
@@ -112,9 +115,12 @@ public final class WorkflowXmlWriter {
 			if (!p.description().isEmpty()) {
 				param.setAttribute("description", p.description());
 			}
+			if (p.onTarget()) {
+				param.setAttribute("on", "target");
+			}
 			if (p.call() != null) {
 				param.setAttributeNS(EVMSTATE, "evmstate:call", p.call());
-				arg(param, p.argKind(), p.arg());
+				arg(param, p.argKind(), p.arg(), p.argCall());
 				if (p.byReference()) {
 					param.setAttribute("reference", "true");
 				}
@@ -128,8 +134,11 @@ public final class WorkflowXmlWriter {
 	}
 
 	private static void condition(Element e, Condition c) {
+		if (c.onTarget()) {
+			e.setAttribute("on", "target");
+		}
 		e.setAttributeNS(EVMSTATE, "evmstate:call", c.call());
-		arg(e, c.argKind(), c.arg());
+		arg(e, c.argKind(), c.arg(), c.argCall());
 		e.setAttribute("op", c.op().symbol());
 		e.setAttribute("value", operand(c));
 		if (!c.description().isEmpty()) {
@@ -137,18 +146,31 @@ public final class WorkflowXmlWriter {
 		}
 	}
 
-	private static void arg(Element e, ArgKind kind, BigInteger arg) {
-		if (kind == ArgKind.CALLER) {
-			e.setAttribute("arg", "$caller");
-		} else if (kind == ArgKind.CONSTANT) {
-			e.setAttribute("arg", arg.toString());
+	private static void arg(Element e, ArgKind kind, BigInteger arg, String argCall) {
+		String text = argText(kind, arg, argCall);
+		if (!text.isEmpty()) {
+			e.setAttribute("arg", text);
 		}
+	}
+
+	/**
+	 * Text of an argument: $caller, $self, the number, the read, or "". A read whose notation is unknown (read back
+	 * from the chain, which keeps only the selector) is written as {@code selector:0x...}; the parser accepts it.
+	 */
+	public static String argText(ArgKind kind, BigInteger arg, String argCall) {
+		return switch (kind) {
+			case CALLER -> "$caller";
+			case SELF -> "$self";
+			case CONSTANT -> arg.toString();
+			case PRODUCT_READ -> argCall != null ? argCall : String.format("selector:0x%08x", arg);
+			case NONE -> "";
+		};
 	}
 
 	/** Short text of a condition, e.g. {@code issuer()(address) eq $caller} or {@code balanceOf(address)($caller) gt 0}. */
 	public static String describe(Condition c) {
-		String arg = c.argKind() == ArgKind.CALLER ? "($caller)" : c.argKind() == ArgKind.CONSTANT ? "(" + c.arg() + ")" : "";
-		return c.call() + arg + " " + c.op().symbol() + " " + operand(c);
+		String arg = argText(c.argKind(), c.arg(), c.argCall());
+		return (c.onTarget() ? "target." : "") + c.call() + (arg.isEmpty() ? "" : "(" + arg + ")") + " " + c.op().symbol() + " " + operand(c);
 	}
 
 	private static String operand(Condition c) {

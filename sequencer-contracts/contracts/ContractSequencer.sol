@@ -46,6 +46,8 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         Param[] params;
         Condition[] guards;
         Api api;
+        bytes4 targetSelector;    // 0 = the product
+        string targetCall;
     }
 
     struct Api {
@@ -68,7 +70,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
     }
 
 
-    string public constant VERSION = "1.7.0";
+    string public constant VERSION = "1.8.0";
 
     address public xmlRenderer;
 
@@ -156,6 +158,8 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         if (bytes(input.api.method).length > 0) {
             _storeApi(step.api, input.api);
         }
+        step.targetSelector = input.targetSelector;
+        step.targetCall = input.targetCall;
     }
 
     function _storeApi(Api storage api, ApiInput calldata input) internal {
@@ -200,6 +204,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         p.constantValue = param.constantValue;
         p.byReference = param.byReference;
         p.required = param.required;
+        p.onTarget = param.onTarget;
     }
 
     /// @notice All contracts with this runtime code follow the workflow (e.g. every bond of a factory).
@@ -330,7 +335,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         r.timestamp = block.timestamp;
         r.stateCall = wf.stateCall;
 
-        (bool ok, uint256 state) = _read(target, wf.stateSelector, ArgKind.None, 0, caller);
+        (bool ok, uint256 state) = _read(target, target, wf.stateSelector, ArgKind.None, 0, caller);
         require(ok, "State read failed");
         require(state < wf.stateNames.length, "Unknown state value");
         r.state = uint8(state);
@@ -363,7 +368,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
             : Status.WaitingForCondition);
     }
 
-    function _evaluateStep(Workflow storage wf, uint256 index, address target, address caller) internal view returns (StepResult memory s) {
+    function _evaluateStep(Workflow storage wf, uint256 index, address product, address caller) internal view returns (StepResult memory s) {
         Step storage step = wf.steps[index];
         s.stepIndex = index;
         s.id = step.id;
@@ -372,27 +377,35 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         s.toState = step.toState;
         s.toStateName = wf.stateNames[step.toState];
         s.optional = step.optional;
+        s.target = product;
+        if (step.targetSelector != bytes4(0)) {
+            s.targetCall = step.targetCall;
+            (bool ok, uint256 value) = _read(product, product, step.targetSelector, ArgKind.None, 0, caller);
+            s.target = ok ? address(uint160(value)) : address(0);
+        }
 
-        (s.allowedRoles, s.roleSatisfied) = _checkRoles(wf, step.roleMask, target, caller);
+        (s.allowedRoles, s.roleSatisfied) = _checkRoles(wf, step.roleMask, product, caller);
         s.roleChecked = caller != address(0);
 
         s.guards = new GuardResult[](step.guards.length);
         s.guardsSatisfied = true;
         for (uint256 g = 0; g < step.guards.length; g++) {
-            s.guards[g] = _check(step.guards[g], target, caller);
+            s.guards[g] = _check(step.guards[g], product, s.target, caller);
             s.guardsSatisfied = s.guardsSatisfied && s.guards[g].satisfied;
         }
-        s.enabled = s.guardsSatisfied && (!s.roleChecked || s.roleSatisfied);
-        s.params = _evaluateParams(step.params, target, caller);
+        s.enabled = s.target != address(0) && s.guardsSatisfied && (!s.roleChecked || s.roleSatisfied);
+        s.params = _evaluateParams(step.params, product, s.target, caller);
         if (bytes(step.api.method).length > 0) {
             s.api.method = step.api.method;
             s.api.url = step.api.url;
             s.api.description = step.api.description;
-            s.api.params = _evaluateParams(step.api.params, target, caller);
+            s.api.params = _evaluateParams(step.api.params, product, s.target, caller);
         }
     }
 
-    function _evaluateParams(Param[] storage list, address target, address caller) internal view returns (ParamResult[] memory params) {
+    function _evaluateParams(Param[] storage list, address product, address stepTarget, address caller)
+        internal view returns (ParamResult[] memory params)
+    {
         params = new ParamResult[](list.length);
         for (uint256 i = 0; i < list.length; i++) {
             Param storage p = list[i];
@@ -400,16 +413,21 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
             params[i].name = p.name;
             params[i].description = p.description;
             params[i].required = p.required;
+            params[i].onTarget = p.onTarget;
             if (p.sourceKind == SourceKind.Constant) {
                 params[i].source = "constant";
                 params[i].hasValue = true;
                 params[i].value = p.constantValue;
+            } else if (p.sourceKind == SourceKind.Self) {
+                params[i].source = "$self";
+                params[i].hasValue = true;
+                params[i].value = abi.encode(product);
             } else if (p.sourceKind == SourceKind.Read && p.byReference) {
                 params[i].source = p.call;
                 params[i].byReference = true;
             } else if (p.sourceKind == SourceKind.Read) {
                 params[i].source = p.call;
-                (bool ok, bytes memory ret) = _readRaw(target, p.selector, p.argKind, p.arg, caller);
+                (bool ok, bytes memory ret) = _readRaw(p.onTarget ? stepTarget : product, product, p.selector, p.argKind, p.arg, caller);
                 params[i].hasValue = ok && ret.length >= 32;
                 if (params[i].hasValue) params[i].value = ret;
             }
@@ -432,17 +450,19 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
             if ((mask >> i) & 1 == 0) continue;
             names[j++] = wf.roles[i].name;
             if (!satisfied && caller != address(0)) {
-                satisfied = _check(wf.roles[i].condition, target, caller).satisfied;
+                satisfied = _check(wf.roles[i].condition, target, target, caller).satisfied;
             }
         }
     }
 
-    function _check(Condition storage c, address target, address caller) internal view returns (GuardResult memory g) {
+    /// @param product the evaluated contract; stepTarget the contract the step is sent to (reads with onTarget)
+    function _check(Condition storage c, address product, address stepTarget, address caller) internal view returns (GuardResult memory g) {
         g.call = c.call;
         g.description = c.description;
         g.op = uint8(c.op);
         g.operandKind = uint8(c.operandKind);
-        (g.readable, g.actual) = _read(target, c.selector, c.argKind, c.arg, caller);
+        g.onTarget = c.onTarget;
+        (g.readable, g.actual) = _read(c.onTarget ? stepTarget : product, product, c.selector, c.argKind, c.arg, caller);
         if (c.operandKind == OperandKind.Constant) {
             g.expected = c.operand;
         } else if (c.operandKind == OperandKind.Caller) {
@@ -453,29 +473,34 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         g.satisfied = g.readable && _compare(g.actual, c.op, g.expected);
     }
 
-    function _read(address target, bytes4 selector, ArgKind argKind, uint256 arg, address caller)
+    function _read(address at, address product, bytes4 selector, ArgKind argKind, uint256 arg, address caller)
         internal view returns (bool ok, uint256 value)
     {
         bytes memory ret;
-        (ok, ret) = _readRaw(target, selector, argKind, arg, caller);
+        (ok, ret) = _readRaw(at, product, selector, argKind, arg, caller);
         if (!ok || ret.length < 32) {
             return (false, 0);
         }
         value = abi.decode(ret, (uint256));
     }
 
-    function _readRaw(address target, bytes4 selector, ArgKind argKind, uint256 arg, address caller)
+    /// @param at contract to read from (address(0): not readable); product the evaluated contract ($self and
+    /// the source of ProductRead arguments)
+    function _readRaw(address at, address product, bytes4 selector, ArgKind argKind, uint256 arg, address caller)
         internal view returns (bool ok, bytes memory ret)
     {
-        bytes memory data;
-        if (argKind == ArgKind.None) {
-            data = abi.encodePacked(selector);
-        } else if (argKind == ArgKind.Caller) {
-            data = abi.encodeWithSelector(selector, caller);
-        } else {
-            data = abi.encodeWithSelector(selector, arg);
+        if (at == address(0)) {
+            return (false, ret);
         }
-        (ok, ret) = target.staticcall(data);
+        if (argKind == ArgKind.Caller) {
+            arg = uint256(uint160(caller));
+        } else if (argKind == ArgKind.Self) {
+            arg = uint256(uint160(product));
+        } else if (argKind == ArgKind.ProductRead) {
+            (ok, arg) = _read(product, product, bytes4(uint32(arg)), ArgKind.None, 0, caller);
+            if (!ok) return (false, ret);
+        }
+        (ok, ret) = at.staticcall(argKind == ArgKind.None ? abi.encodePacked(selector) : abi.encodeWithSelector(selector, arg));
     }
 
     function _compare(uint256 a, Op op, uint256 b) internal pure returns (bool) {
@@ -496,6 +521,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         target.operand = source.operand;
         target.call = source.call;
         target.description = source.description;
+        target.onTarget = source.onTarget;
     }
 
     function _resolve(address target) internal view returns (bytes32 key) {

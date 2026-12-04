@@ -9,13 +9,15 @@ const fs = require("fs");
 const { XMLParser } = require("fast-xml-parser");
 const { ethers } = require("ethers");
 
-const ArgKind = { None: 0, Caller: 1, Constant: 2 };
+const ArgKind = { None: 0, Caller: 1, Constant: 2, Self: 3, ProductRead: 4 };
 const Op = { eq: 0, neq: 1, gt: 2, gte: 3, lt: 4, lte: 5 };
 const OperandKind = { Constant: 0, Caller: 1, Now: 2 };
-const SourceKind = { None: 0, Constant: 1, Read: 2 };
+const SourceKind = { None: 0, Constant: 1, Read: 2, Self: 3 };
 
 const ARRAYS = new Set(["wf:value", "wf:role", "wf:step", "wf:param", "wf:guard"]);
 const NO_API = { method: "", url: "", description: "", params: [] };
+/** 32-byte return types a view may have when its result is used as argument or step target. */
+const WORD = /^(u?int\d*|bytes32|address|bool)$/;
 
 function parseCall(call) {
   const m = /^(\w+)\(([^()]*)\)\(([^()]*)\)$/.exec(call || "");
@@ -33,16 +35,30 @@ function parseOperand(value) {
   return { kind: OperandKind.Constant, value: BigInt(value) };
 }
 
+/**
+ * arg: "$caller", "$self" (the product address), a constant, or the evmstate:call of a view without arguments
+ * on the product whose 32-byte result is passed, e.g. arg="currentTransferId()(uint256)".
+ */
 function parseArg(node, call, inputs) {
   let argKind = ArgKind.None;
   let arg = 0n;
   if (node["@_arg"] !== undefined) {
     if (inputs.length !== 1) throw new Error(`arg given but ${call} takes no argument`);
-    if (node["@_arg"] === "$caller") {
+    const value = String(node["@_arg"]);
+    if (value === "$caller") {
       argKind = ArgKind.Caller;
+    } else if (value === "$self") {
+      argKind = ArgKind.Self;
+    } else if (value.includes("(")) {
+      const read = parseCall(value);
+      if (read.inputs.length !== 0 || read.outputs.length !== 1 || !WORD.test(read.outputs[0])) {
+        throw new Error(`arg ${value} of ${call}: must be a view without arguments returning one 32-byte value`);
+      }
+      argKind = ArgKind.ProductRead;
+      arg = BigInt(read.selector);
     } else {
       argKind = ArgKind.Constant;
-      arg = BigInt(node["@_arg"]);
+      arg = BigInt(value);
     }
   } else if (inputs.length !== 0) {
     throw new Error(`${call} needs an arg attribute`);
@@ -55,7 +71,8 @@ function parseParam(node) {
     paramType: node["@_type"], name: node["@_name"], description: node["@_description"] || "",
     sourceKind: SourceKind.None, selector: "0x00000000", argKind: ArgKind.None, arg: 0n, call: "", constantValue: "0x",
     byReference: node["@_reference"] === "true",
-    required: node["@_required"] === "true"
+    required: node["@_required"] === "true",
+    onTarget: parseOn(node)
   };
   const call = node["@_evmstate:call"];
   if (call !== undefined) {
@@ -69,6 +86,11 @@ function parseParam(node) {
     }
   } else if (param.byReference) {
     throw new Error(`Parameter ${param.name}: reference="true" needs an evmstate:call`);
+  } else if (param.onTarget) {
+    throw new Error(`Parameter ${param.name}: on="target" needs an evmstate:call`);
+  } else if (node["@_value"] === "$self") {
+    if (param.paramType !== "address") throw new Error(`Parameter ${param.name}: value="$self" needs type address`);
+    param.sourceKind = SourceKind.Self;
   } else if (node["@_value"] !== undefined) {
     param.sourceKind = SourceKind.Constant;
     param.constantValue = ethers.AbiCoder.defaultAbiCoder().encode([param.paramType], [node["@_value"]]);
@@ -92,6 +114,13 @@ function parseApi(node, stepId) {
   return { method, url, description: node["@_description"] || "", params };
 }
 
+/** on="target": read on the step's target contract (evmstate:target of the step) instead of the product. */
+function parseOn(node) {
+  const on = node["@_on"];
+  if (on !== undefined && on !== "product" && on !== "target") throw new Error(`on must be product or target, got ${on}`);
+  return on === "target";
+}
+
 function parseCondition(node) {
   const call = node["@_evmstate:call"];
   const { selector, inputs } = parseCall(call);
@@ -102,8 +131,20 @@ function parseCondition(node) {
   return {
     selector, argKind, arg, op,
     operandKind: operand.kind, operand: operand.value,
-    call, description: node["@_description"] || ""
+    call, description: node["@_description"] || "",
+    onTarget: parseOn(node)
   };
+}
+
+/** evmstate:target of a step: view without arguments on the product returning the contract to send the step to. */
+function parseTarget(node) {
+  const targetCall = node["@_evmstate:target"];
+  if (targetCall === undefined) return { targetSelector: "0x00000000", targetCall: "" };
+  const { selector, inputs, outputs } = parseCall(targetCall);
+  if (inputs.length !== 0 || outputs.join(",") !== "address") {
+    throw new Error(`Step ${node["@_id"]}: evmstate:target ${targetCall} must be a view without arguments returning address`);
+  }
+  return { targetSelector: selector, targetCall };
 }
 
 /** @param file path of a workflow XML file */
@@ -126,7 +167,11 @@ function parseWorkflow(xml) {
     if (!s) throw new Error(`Unknown state ${name}`);
     return s.index;
   };
-  const roles = ((wf["wf:roles"] || {})["wf:role"] || []).map((r) => ({ name: r["@_name"], condition: parseCondition(r) }));
+  const roles = ((wf["wf:roles"] || {})["wf:role"] || []).map((r) => {
+    const condition = parseCondition(r);
+    if (condition.onTarget) throw new Error(`Role ${r["@_name"]}: roles are read on the product, on="target" is not possible`);
+    return { name: r["@_name"], condition };
+  });
   const roleIndex = (name) => {
     const i = roles.findIndex((r) => r.name === name);
     if (i < 0) throw new Error(`Unknown role ${name}`);
@@ -143,9 +188,12 @@ function parseWorkflow(xml) {
     roleMask: (s["@_roles"] ? s["@_roles"].split(/\s+/) : []).reduce((m, n) => m | (1n << BigInt(roleIndex(n))), 0n),
     optional: s["@_optional"] === "true",
     guards: (s["wf:guard"] || []).map(parseCondition),
-    api: s["wf:api"] ? parseApi(s["wf:api"], s["@_id"]) : null
+    api: s["wf:api"] ? parseApi(s["wf:api"], s["@_id"]) : null,
+    ...parseTarget(s)
   }));
   for (const s of steps) {
+    const onTarget = [...s.params, ...s.guards, ...(s.api ? s.api.params : [])].some((x) => x.onTarget);
+    if (onTarget && !s.targetCall) throw new Error(`Step ${s.id}: on="target" needs evmstate:target on the step`);
     const m = /^\w+\(([^()]*)\)$/.exec(s.transact || "");
     if (!m) throw new Error(`Invalid transact "${s.transact}"`);
     const types = m[1] ? m[1].split(",") : [];
@@ -183,7 +231,8 @@ function toWorkflowInput(wf, steps = wf.steps) {
 function toStepInput(s) {
   return {
     id: s.id, label: s.label, transact: s.transact, fromStateMask: s.fromStateMask, toState: s.toState,
-    roleMask: s.roleMask, optional: s.optional, params: s.params, guards: s.guards, api: s.api || NO_API
+    roleMask: s.roleMask, optional: s.optional, params: s.params, guards: s.guards, api: s.api || NO_API,
+    targetSelector: s.targetSelector || "0x00000000", targetCall: s.targetCall || ""
   };
 }
 

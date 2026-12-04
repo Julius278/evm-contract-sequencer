@@ -93,6 +93,11 @@ The definition is published with as few transactions as possible, usually **one*
 complete workflow). The publishers estimate the gas first and split large workflows automatically
 (`addSteps`), so they cannot run out of gas.
 
+Steps can be sent to **another contract** than the product, e.g. an external payment contract for delivery
+versus payment: `evmstate:target="paymentContract()(address)"` on the step, `on="target"` for guards and
+parameters read there, and arguments read on the product (`arg="currentTransferId()(uint256)"`). The result
+names the contract of every step (`<seq:step target="0x…">`).
+
 A step can additionally offer an **API endpoint** (`<wf:api method url>` with its own parameters), e.g. an
 issuer's onboarding API. It appears as `<seq:api>` in the XML and is called by the frontend.
 
@@ -171,8 +176,8 @@ Current sizes:
 
 | Contract | Size |
 |---|---|
-| ContractSequencer | 21.1 KiB |
-| SequencerXmlRenderer | 13.6 KiB |
+| ContractSequencer | 22.1 KiB |
+| SequencerXmlRenderer | 14.0 KiB |
 | SmartBond | 14.6 KiB |
 | SequencerRegistry | 1.4 KiB |
 | Factory | 2.1 KiB |
@@ -208,6 +213,7 @@ investorB). Never use them on a real network.
   with the same code, including clones that somebody else created and initialized. Frontends check the origin
   separately (e.g. `factory.isBond(address)`, a registry assignment or a backend allowlist) before showing an
   address as a product or letting users sign against it. Details: [docs/INTEGRATION.md](docs/INTEGRATION.md#9-security-notes).
+- Steps with `evmstate:target` are sent to an address the product returns; the same origin check applies.
 - Sequencer, registry and factory use OpenZeppelin `Ownable2Step`: a new owner has to accept the ownership.
   Use a multisig or timelock as owner in production.
 
@@ -217,6 +223,9 @@ investorB). Never use them on a real network.
   views is not possible; the product provides a view for that instead (e.g. `remainingVolume()`).
 - Parameter-dependent conditions (e.g. subscription amount ≤ remaining volume) are checked by the
   product contract when it is called.
+- Reads take at most one argument (`$caller`, `$self`, a constant or an argument-free view on the product).
+  Views with two inputs (e.g. `stateOf(callback, id)`), tuple results and chains of contracts
+  (`paymentContract().cashToken()`) are not supported.
 - Products without `sequencer()` (e.g. the SDC) need the configured `sequencer.sequencer-address`.
 - The XML is produced via `eth_call` and therefore costs no gas, but it is subject to the node's gas
   limit for `eth_call` (geth default 50 M). The demo workflow needs about 1.3 to 1.6 M gas, most of it for
