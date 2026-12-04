@@ -197,7 +197,17 @@ investorB). Never use them on a real network.
 | `sequencer-demo/contracts/ISDC.sol`, `IERC20Settlement.sol` | unchanged from [finmath-smart-derivative-contract](https://github.com/Julius278/finmath-smart-derivative-contract/tree/main/solidity/derivatives/contracts/sdc) (CC0-1.0) |
 | `sequencer-demo/contracts/SmartBond.sol` | based on `SmartBondContract.sol` from the same repository, changes listed in the header comment |
 | `sequencer-demo/contracts/SettlementToken.sol` | own implementation of `IERC20Settlement`, modelled after `ERC20Settlement.sol` |
-| `sequencer-contracts/contracts/*.sol` (incl. `SequencerRegistry.sol`), `sequencer-demo/contracts/SmartBondFactory.sol` | own implementation |
+| `sequencer-contracts/contracts/*.sol` (incl. `SequencerRegistry.sol`), `sequencer-demo/contracts/SmartBondFactory.sol` | own implementation; ownership via OpenZeppelin `Ownable2Step` (MIT) |
+| `sequencer-contracts/vendor/@openzeppelin/contracts/**` | unchanged copy of `Ownable.sol`, `Ownable2Step.sol`, `Context.sol` from `@openzeppelin/contracts` 5.1.0 (MIT) for the Maven build; npm / Hardhat builds use their own `@openzeppelin/contracts` |
+
+## Security
+
+- **A sequencer response does not prove that a contract is genuine.** Codehash bindings match every contract
+  with the same code, including clones that somebody else created and initialized. Frontends check the origin
+  separately (e.g. `factory.isBond(address)`, a registry assignment or a backend allowlist) before showing an
+  address as a product or letting users sign against it. Details: [docs/INTEGRATION.md](docs/INTEGRATION.md#9-security-notes).
+- Sequencer, registry and factory use OpenZeppelin `Ownable2Step`: a new owner has to accept the ownership.
+  Use a multisig or timelock as owner in production.
 
 ## Limitations
 

@@ -188,21 +188,25 @@ function toStepInput(s) {
 }
 
 /** Revert reason of a failed call/estimate (ethers v6 or Hardhat provider), null if it is not a revert (e.g. out of gas). */
-function revertReason(e) {
+function revertReason(e, contractInterface) {
   if (e.reason) return e.reason;
   if (e.revert?.args?.length) return String(e.revert.args[0]);
   const data = typeof e.data === "string" ? e.data : e.info?.error?.data;
   if (typeof data === "string" && data.startsWith("0x08c379a0")) {
     return ethers.AbiCoder.defaultAbiCoder().decode(["string"], "0x" + data.slice(10))[0];
   }
-  if (typeof data === "string" && data.length > 2) return `custom error ${data.slice(0, 10)}`;
+  if (typeof data === "string" && data.length > 2) {
+    // custom error of the contract, e.g. OwnableUnauthorizedAccount(0x...) from Ownable2Step
+    const error = contractInterface?.parseError(data);
+    return error ? `${error.name}(${error.args.map(String).join(", ")})` : `custom error ${data.slice(0, 10)}`;
+  }
   const message = String(e.shortMessage || e.message || "");
   return /revert/i.test(message) ? message : null;
 }
 
 /**
  * Writes the workflow to the sequencer with as few transactions as possible, without running out of gas:
- *  - every transaction is estimated first; a revert (e.g. "Only owner") is reported before anything is sent,
+ *  - every transaction is estimated first; a revert (e.g. OwnableUnauthorizedAccount) is reported before anything is sent,
  *  - as long as it fits into the gas budget, everything goes into one defineWorkflow transaction; otherwise
  *    each transaction takes as many of the remaining steps as fit (defineWorkflow, then addSteps),
  *  - each transaction is sent with the estimate plus gasMarginPercent as gas limit (which must fit into the budget).
@@ -225,7 +229,7 @@ async function publishWorkflow(sequencer, wf, { maxStepsPerTransaction = Infinit
     try {
       estimate = await sequencer[name].estimateGas(...args);
     } catch (e) {
-      const reason = revertReason(e);
+      const reason = revertReason(e, sequencer.interface);
       if (reason) throw new Error(`Workflow '${wf.id}': ${name} would revert: ${reason}`);
       // otherwise the node could not estimate it within its limits: too much gas
     }
@@ -280,7 +284,7 @@ async function updateStepApi(sequencer, workflowId, stepId, api, { gasMarginPerc
   try {
     estimate = await sequencer.setStepApi.estimateGas(workflowId, stepId, input);
   } catch (e) {
-    throw new Error(`Workflow '${workflowId}': setStepApi(${stepId}) would revert: ${revertReason(e) || e.message}`);
+    throw new Error(`Workflow '${workflowId}': setStepApi(${stepId}) would revert: ${revertReason(e, sequencer.interface) || e.message}`);
   }
   const gasLimit = (estimate * BigInt(100 + gasMarginPercent)) / 100n;
   return (await sequencer.setStepApi(workflowId, stepId, input, { gasLimit })).wait();

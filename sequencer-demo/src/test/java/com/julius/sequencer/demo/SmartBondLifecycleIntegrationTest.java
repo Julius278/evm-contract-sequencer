@@ -232,7 +232,7 @@ class SmartBondLifecycleIntegrationTest {
 		var strangerPublisher = new com.julius.sequencer.workflow.WorkflowPublisher(web3j, new org.web3j.tx.RawTransactionManager(web3j, stranger, 31337), gasProvider);
 		java.math.BigInteger nonce = web3j.ethGetTransactionCount(stranger.getAddress(), DefaultBlockParameterName.LATEST).send().getTransactionCount();
 		org.assertj.core.api.Assertions.assertThatThrownBy(() -> strangerPublisher.publish(sequencer.getContractAddress(), wf))
-				.hasMessageContaining("defineWorkflow would revert").hasMessageContaining("Only owner");
+				.hasMessageContaining("defineWorkflow would revert").hasMessageContaining("OwnableUnauthorizedAccount");
 		assertThat(web3j.ethGetTransactionCount(stranger.getAddress(), DefaultBlockParameterName.LATEST).send().getTransactionCount()).isEqualTo(nonce);
 	}
 

@@ -5,9 +5,11 @@ pragma solidity ^0.8.20;
  * Origin / provenance:
  *   Own implementation for this repository (no copied code). Conceptually inspired by the state machine
  *   of ERC-6123 / SDC.sol (finmath-smart-derivative-contract) and the evmstate:call notation of the
- *   ERC-8100 product term templates in the same repository.
+ *   ERC-8100 product term templates in the same repository. Ownership: OpenZeppelin Ownable2Step (MIT,
+ *   imported from @openzeppelin/contracts 5.1.0, not copied into this file).
  */
 
+import "@openzeppelin/contracts/access/Ownable2Step.sol";
 import "./IContractSequencer.sol";
 import "./ISequencerXmlRenderer.sol";
 
@@ -25,7 +27,7 @@ import "./ISequencerXmlRenderer.sol";
  * A read may take no argument, the caller address, or a constant. The notation of reads follows the
  * evmstate:call convention, e.g. "balanceOf(address)(uint256)". Comparisons are unsigned.
  */
-contract ContractSequencer is IContractSequencer {
+contract ContractSequencer is IContractSequencer, Ownable2Step {
 
     /// @notice Parameter of a step and where its suggested value comes from.
     struct Role {
@@ -66,9 +68,8 @@ contract ContractSequencer is IContractSequencer {
     }
 
 
-    string public constant VERSION = "1.6.0";
+    string public constant VERSION = "1.7.0";
 
-    address public owner;
     address public xmlRenderer;
 
     mapping(bytes32 => Workflow) private workflows;
@@ -78,19 +79,9 @@ contract ContractSequencer is IContractSequencer {
     mapping(bytes32 => uint256) private versions;       // per workflow: number of definition changes
     mapping(bytes32 => uint256) private changedAt;      // per workflow: block of the last change
 
-    modifier onlyOwner() {
-        require(msg.sender == owner, "Only owner");
-        _;
-    }
-
-    constructor() {
-        owner = msg.sender;
-    }
-
-    function transferOwnership(address newOwner) external onlyOwner {
-        require(newOwner != address(0), "Owner required");
-        emit OwnershipTransferred(owner, newOwner);
-        owner = newOwner;
+    /// @dev Ownership changes in two steps: transferOwnership(newOwner) by the owner, then acceptOwnership()
+    /// by the new owner. A mistyped address therefore never takes over the sequencer.
+    constructor() Ownable(msg.sender) {
     }
 
     function setXmlRenderer(address renderer) external onlyOwner {

@@ -3,9 +3,11 @@ pragma solidity ^0.8.20;
 
 /*
  * Origin / provenance:
- *   Own implementation for this repository (no copied code).
+ *   Own implementation for this repository (no copied code). Ownership: OpenZeppelin Ownable2Step (MIT,
+ *   imported from @openzeppelin/contracts 5.1.0, not copied into this file).
  */
 
+import "@openzeppelin/contracts/access/Ownable2Step.sol";
 import "./ISequencerRegistry.sol";
 
 /**
@@ -14,23 +16,16 @@ import "./ISequencerRegistry.sol";
  * some products, or an existing contract with its own sequencer). Changing an entry switches the sequencer
  * for the targets without touching products or factories.
  */
-contract SequencerRegistry is ISequencerRegistry {
+contract SequencerRegistry is ISequencerRegistry, Ownable2Step {
 
     event DefaultSequencerUpdated(address indexed previousSequencer, address indexed newSequencer);
     event SequencerAssigned(address indexed target, address indexed sequencer);
-    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
-    address public owner;
     address public defaultSequencer;
     mapping(address => address) private assigned;
 
-    modifier onlyOwner() {
-        require(msg.sender == owner, "Only owner");
-        _;
-    }
-
-    constructor(address _defaultSequencer) {
-        owner = msg.sender;
+    /// @dev Ownership changes in two steps (transferOwnership, then acceptOwnership by the new owner).
+    constructor(address _defaultSequencer) Ownable(msg.sender) {
         defaultSequencer = _defaultSequencer;
         emit DefaultSequencerUpdated(address(0), _defaultSequencer);
     }
@@ -59,11 +54,5 @@ contract SequencerRegistry is ISequencerRegistry {
             assigned[targets[i]] = sequencer;
             emit SequencerAssigned(targets[i], sequencer);
         }
-    }
-
-    function transferOwnership(address newOwner) external onlyOwner {
-        require(newOwner != address(0), "Owner required");
-        emit OwnershipTransferred(owner, newOwner);
-        owner = newOwner;
     }
 }

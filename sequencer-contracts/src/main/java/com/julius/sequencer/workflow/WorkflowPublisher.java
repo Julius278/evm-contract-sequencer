@@ -31,7 +31,7 @@ import com.julius.sequencer.workflow.WorkflowDefinition.Step;
  * Writes a workflow definition to a ContractSequencer with as few transactions as possible, without running
  * out of gas:
  * <ol>
- * <li>Every transaction is estimated first (eth_estimateGas). A revert, e.g. "Only owner", is reported with
+ * <li>Every transaction is estimated first (eth_estimateGas). A revert, e.g. OwnableUnauthorizedAccount (not the owner), is reported with
  * its reason before anything is sent.</li>
  * <li>As long as the estimate fits into the gas budget, the complete workflow goes into one defineWorkflow
  * transaction. Otherwise each transaction takes as many of the remaining steps as fit (binary search over
@@ -51,6 +51,9 @@ public class WorkflowPublisher {
 	public static final int GAS_MARGIN_PERCENT = 20;
 	/** Share of the block gas limit one publication transaction may use at most (default budget). */
 	public static final int MAX_BLOCK_SHARE_PERCENT = 90;
+
+	/** Selector of OwnableUnauthorizedAccount(address), the error of Ownable2Step's onlyOwner. */
+	private static final String OWNABLE_UNAUTHORIZED = "0x118cdaa7";
 
 	private final Web3j web3j;
 	private final TransactionManager transactionManager;
@@ -182,9 +185,21 @@ public class WorkflowPublisher {
 		}
 		String message = String.valueOf(response.getError().getMessage());
 		if (message.toLowerCase().contains("revert")) {
-			throw new IllegalStateException("Workflow '" + workflowId + "': " + function + " would revert: " + message);
+			throw new IllegalStateException("Workflow '" + workflowId + "': " + function + " would revert: " + message
+					+ customError(message, response.getError().getData()));
 		}
 		return null; // e.g. "gas required exceeds allowance", "Transaction ran out of gas"
+	}
+
+	/**
+	 * Names the Ownable2Step error for nodes that only report the revert data (in the error data or in the
+	 * message, e.g. "unrecognized custom error (return data: 0x118cdaa7...)").
+	 */
+	private static String customError(String message, String data) {
+		if (message.contains(OWNABLE_UNAUTHORIZED) || (data != null && data.startsWith(OWNABLE_UNAUTHORIZED))) {
+			return " (OwnableUnauthorizedAccount: not the owner)";
+		}
+		return data != null && data.startsWith("0x") && !message.contains(data) ? " (revert data " + data + ")" : "";
 	}
 
 	private TransactionReceipt send(String to, String data, BigInteger gasLimit) throws Exception {

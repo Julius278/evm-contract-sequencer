@@ -16,6 +16,10 @@ Reusable part of the [evm-contract-sequencer](../README.md), as **Maven artifact
 Hardhat: `import "evm-contract-sequencer/contracts/ISequencerReference.sol";`
 Maven: the sources are on the classpath under `solidity/`.
 
+`ContractSequencer` and `SequencerRegistry` use OpenZeppelin `Ownable2Step` (`transferOwnership` + `acceptOwnership`).
+npm: `@openzeppelin/contracts` (^5.1.0) is a peer dependency. Maven: the build runs no npm, so the three imported
+files are copied unchanged to `vendor/@openzeppelin/contracts/` and also shipped under `solidity/@openzeppelin/`.
+
 ## JavaScript (`js/workflow.js`, ethers v6)
 
 ```js

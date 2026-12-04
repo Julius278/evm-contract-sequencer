@@ -11,6 +11,8 @@ pragma solidity ^0.8.20;
  * @notice Reference this interface to query a sequencer (e.g. from a product, a factory or off-chain tooling).
  * Read side: evaluate / evaluateXml / nextStep / describe. Definition side (owner only): defineWorkflow
  * (complete workflow in one transaction), addSteps and the bindings of contracts to workflows.
+ * Ownership is not part of this interface: the reference implementation uses OpenZeppelin Ownable2Step
+ * (owner, pendingOwner, transferOwnership + acceptOwnership).
  */
 interface IContractSequencer {
 
@@ -156,7 +158,6 @@ interface IContractSequencer {
     event WorkflowDefined(string id);
     event CodehashBound(bytes32 indexed codehash, string workflowId);
     event ContractBound(address indexed target, string workflowId);
-    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
     event XmlRendererUpdated(address indexed previousRenderer, address indexed newRenderer);
     event StepApiUpdated(string workflowId, string stepId);
 
@@ -210,15 +211,11 @@ interface IContractSequencer {
 
     function workflowIdAt(uint256 index) external view returns (string memory);
 
-    function owner() external view returns (address);
-
     function xmlRenderer() external view returns (address);
 
     /*
      * Definition (owner only)
      */
-
-    function transferOwnership(address newOwner) external;
 
     function setXmlRenderer(address renderer) external;
 

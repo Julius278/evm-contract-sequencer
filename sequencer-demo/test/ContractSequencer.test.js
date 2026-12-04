@@ -78,9 +78,9 @@ describe("ContractSequencer", function () {
       expect(await registry.sequencerOf(target)).to.equal(await v2.getAddress());
 
       const stranger = system.registry.connect(system.outsider);
-      await expect(stranger.setSequencer(target, system.outsider.address)).to.be.revertedWith("Only owner");
-      await expect(stranger.setDefaultSequencer(system.outsider.address)).to.be.revertedWith("Only owner");
-      await expect(stranger.setSequencers([target], system.outsider.address)).to.be.revertedWith("Only owner");
+      await expect(stranger.setSequencer(target, system.outsider.address)).to.be.revertedWithCustomError(system.registry, "OwnableUnauthorizedAccount");
+      await expect(stranger.setDefaultSequencer(system.outsider.address)).to.be.revertedWithCustomError(system.registry, "OwnableUnauthorizedAccount");
+      await expect(stranger.setSequencers([target], system.outsider.address)).to.be.revertedWithCustomError(system.registry, "OwnableUnauthorizedAccount");
     });
 
     it("reverts for contracts without a workflow", async function () {
@@ -93,9 +93,25 @@ describe("ContractSequencer", function () {
       const system = await loadFixture(deploySystem);
       const s = system.sequencer.connect(system.outsider);
       await expect(s.defineWorkflow({ id: "x", name: "x", stateSelector: "0x12345678", stateCall: "x()(uint8)",
-        stateNames: ["A"], finalStateMask: 0, roles: [], steps: [] })).to.be.revertedWith("Only owner");
-      await expect(s.addSteps("smart-bond", [])).to.be.revertedWith("Only owner");
-      await expect(s.bindContract(system.outsider.address, "smart-bond")).to.be.revertedWith("Only owner");
+        stateNames: ["A"], finalStateMask: 0, roles: [], steps: [] })).to.be.revertedWithCustomError(system.sequencer, "OwnableUnauthorizedAccount");
+      await expect(s.addSteps("smart-bond", [])).to.be.revertedWithCustomError(system.sequencer, "OwnableUnauthorizedAccount");
+      await expect(s.bindContract(system.outsider.address, "smart-bond")).to.be.revertedWithCustomError(system.sequencer, "OwnableUnauthorizedAccount");
+    });
+
+    it("transfers ownership of sequencer, registry and factory in two steps (Ownable2Step)", async function () {
+      const system = await loadFixture(deploySystem);
+      for (const contract of [system.sequencer, system.registry, system.factory]) {
+        const previousOwner = await contract.owner();
+        await contract.transferOwnership(system.outsider.address);
+        // the old owner stays in charge until the new owner accepts
+        expect(await contract.owner()).to.equal(previousOwner);
+        expect(await contract.pendingOwner()).to.equal(system.outsider.address);
+        await expect(contract.connect(system.issuer).acceptOwnership())
+          .to.be.revertedWithCustomError(contract, "OwnableUnauthorizedAccount");
+        await contract.connect(system.outsider).acceptOwnership();
+        expect(await contract.owner()).to.equal(system.outsider.address);
+        expect(await contract.pendingOwner()).to.equal(ethers.ZeroAddress);
+      }
     });
 
     it("publishes a complete workflow in a single transaction", async function () {
@@ -170,7 +186,7 @@ describe("ContractSequencer", function () {
       const system = await loadFixture(deploySystem);
       const before = await ethers.provider.getTransactionCount(system.outsider.address);
       await expect(publishWorkflow(system.sequencer.connect(system.outsider), system.workflow))
-        .to.be.rejectedWith(/defineWorkflow would revert: Only owner/);
+        .to.be.rejectedWith(/defineWorkflow would revert: OwnableUnauthorizedAccount\(/);
       expect(await ethers.provider.getTransactionCount(system.outsider.address)).to.equal(before);
     });
 
@@ -200,7 +216,7 @@ describe("ContractSequencer", function () {
       await publishWorkflow(v2, system.workflow);
       await v2.bindCodehash(await system.factory.productCodehash(), "smart-bond");
 
-      await expect(system.factory.connect(system.outsider).setSequencer(await v2.getAddress())).to.be.revertedWith("Only owner");
+      await expect(system.factory.connect(system.outsider).setSequencer(await v2.getAddress())).to.be.revertedWithCustomError(system.factory, "OwnableUnauthorizedAccount");
       await system.factory.setSequencer(await v2.getAddress());
       expect(await system.factory.sequencer()).to.equal(await v2.getAddress());
       const result = await v2.evaluate(await bond.getAddress(), system.issuer.address);
@@ -531,7 +547,7 @@ describe("ContractSequencer", function () {
     it("XML renderer is replaceable and required", async function () {
       const system = await loadFixture(deploySystem);
       const { bond } = await createBond(system);
-      await expect(system.sequencer.connect(system.outsider).setXmlRenderer(ethers.ZeroAddress)).to.be.revertedWith("Only owner");
+      await expect(system.sequencer.connect(system.outsider).setXmlRenderer(ethers.ZeroAddress)).to.be.revertedWithCustomError(system.sequencer, "OwnableUnauthorizedAccount");
       await system.sequencer.setXmlRenderer(ethers.ZeroAddress);
       await expect(system.sequencer["evaluateXml(address,address)"](await bond.getAddress(), ethers.ZeroAddress)).to.be.revertedWith("No XML renderer set");
     });
@@ -572,7 +588,7 @@ describe("ContractSequencer", function () {
     it("setStepApi is owner-only and needs an existing step", async function () {
       const system = await loadFixture(deploySystem);
       const api = system.workflow.steps.find((s) => s.id === "subscribe").api;
-      await expect(system.sequencer.connect(system.outsider).setStepApi("smart-bond", "subscribe", api)).to.be.revertedWith("Only owner");
+      await expect(system.sequencer.connect(system.outsider).setStepApi("smart-bond", "subscribe", api)).to.be.revertedWithCustomError(system.sequencer, "OwnableUnauthorizedAccount");
       await expect(system.sequencer.setStepApi("smart-bond", "unknown", api)).to.be.revertedWith("Unknown step");
       await expect(system.sequencer.setStepApi("unknown", "subscribe", api)).to.be.revertedWith("Unknown workflow");
     });
