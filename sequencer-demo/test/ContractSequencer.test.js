@@ -3,7 +3,7 @@ const { ethers } = require("hardhat");
 const { loadFixture, time } = require("@nomicfoundation/hardhat-network-helpers");
 const { deploySystem, createBond, subscribe, confirmPending, SECURITY_DATA } = require("./helpers/fixture");
 const path = require("path");
-const { loadWorkflow, publishWorkflow, updateStepApi } = require("evm-contract-sequencer");
+const { loadWorkflow, parseWorkflow, publishWorkflow, updateStepApi } = require("evm-contract-sequencer");
 
 /** Helpers to read the sequencer result */
 const ids = (result) => result.steps.map((s) => s.id);
@@ -497,6 +497,33 @@ describe("ContractSequencer", function () {
       // the whole lifecycle for a timeline view
       expect(xml).to.include('<seq:stateDef value="1" name="IssuancePhase" final="false" current="true"/>');
       expect(xml).to.include('<seq:stateDef value="4" name="Matured" final="true" current="false"/>');
+    });
+
+    it("renders bytes as the bytes themselves and bytesN with N bytes (not the ABI encoding)", async function () {
+      const system = await loadFixture(deploySystem);
+      const { bond } = await createBond(system);
+      const target = await bond.getAddress();
+      const long = "0x" + "ab".repeat(40); // longer than one 32-byte word
+      const xml = `<wf:workflow xmlns:wf="urn:evm-contract-sequencer:workflow:1.0" xmlns:evmstate="urn:evm:state:1.0" id="bytes-test" name="Bytes">
+        <wf:state evmstate:call="processState()(uint8)">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<wf:value index="${i}" name="S${i}"/>`).join("")}</wf:state>
+        <wf:steps>
+          <wf:step id="s" from="S0" to="S0" transact="x(bytes,bytes,bytes4,bytes32,bytes1)">
+            <wf:param type="bytes" name="short" value="0x1234"/>
+            <wf:param type="bytes" name="long" value="${long}"/>
+            <wf:param type="bytes4" name="selector" value="0x12345678"/>
+            <wf:param type="bytes32" name="hash" value="0x${"0f".repeat(32)}"/>
+            <wf:param type="bytes1" name="flag" value="0xff"/>
+          </wf:step>
+        </wf:steps>
+      </wf:workflow>`;
+      await publishWorkflow(system.sequencer, parseWorkflow(xml));
+      await system.sequencer.bindContract(target, "bytes-test");
+      const out = await system.sequencer["evaluateXml(address,address)"](target, ethers.ZeroAddress);
+      expect(out).to.include('<seq:param type="bytes" name="short" required="true" value="0x1234"/>');
+      expect(out).to.include(`<seq:param type="bytes" name="long" required="true" value="${long}"/>`);
+      expect(out).to.include('<seq:param type="bytes4" name="selector" required="true" value="0x12345678"/>');
+      expect(out).to.include(`<seq:param type="bytes32" name="hash" required="true" value="0x${"0f".repeat(32)}"/>`);
+      expect(out).to.include('<seq:param type="bytes1" name="flag" required="true" value="0xff"/>');
     });
 
     it("escapes & < > \" ' at any position, also across 32-byte word boundaries", async function () {
