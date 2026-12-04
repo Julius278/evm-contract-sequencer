@@ -216,7 +216,7 @@ investorB). Never use them on a real network.
 
 | File | Origin |
 |---|---|
-| `sequencer-demo/contracts/ISDC.sol`, `IERC20Settlement.sol` | unchanged from [finmath-smart-derivative-contract](https://github.com/Julius278/finmath-smart-derivative-contract/tree/main/solidity/derivatives/contracts/sdc) (CC0-1.0) |
+| `sequencer-demo/contracts/ISDC.sol`, `IERC20Settlement.sol` | unchanged from [finmath-smart-derivative-contract](https://github.com/finmath/smart-financial-contracts/tree/main/solidity/derivatives/contracts/sdc) (CC0-1.0) |
 | `sequencer-demo/contracts/SmartBond.sol` | based on `SmartBondContract.sol` from the same repository, changes listed in the header comment |
 | `sequencer-demo/contracts/SettlementToken.sol` | own implementation of `IERC20Settlement`, modelled after `ERC20Settlement.sol` |
 | `sequencer-contracts/contracts/*.sol` (incl. `SequencerRegistry.sol`), `sequencer-demo/contracts/SmartBondFactory.sol` | own implementation; ownership via OpenZeppelin `Ownable2Step` (MIT) |
