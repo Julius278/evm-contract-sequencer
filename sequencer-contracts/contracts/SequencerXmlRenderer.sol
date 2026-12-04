@@ -117,6 +117,7 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
             indent, '<seq:param type="', _esc(p.paramType), '" name="', _esc(p.name), '"',
             read ? string.concat(' evmstate:call="', _esc(p.source), '"') : "",
             p.byReference ? ' reference="true"' : "",
+            p.required ? ' required="true"' : "",
             p.hasValue ? string.concat(' value="', _esc(_decode(p.paramType, p.value)), '"') : ""
         );
         return bytes(p.description).length == 0

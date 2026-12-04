@@ -303,6 +303,54 @@ const xml = await sequencer.evaluateXml(address, userAddress, false);
 // or via a registry:  const sequencerAddress = await registry.sequencerOf(address);
 ```
 
+## 8. Changing a published workflow (admin)
+
+Workflows can be changed after publishing, by the sequencer owner only.
+
+| Change | How | Transactions |
+|---|---|---|
+| API endpoint of one step, e.g. the backend endpoint got an additional **required** parameter | `setStepApi(workflowId, stepId, api)`, the step is addressed by its id | one small transaction (about 0.3 M gas) |
+| anything else: states, roles, steps, transaction parameters, guards | write the complete definition again (`defineWorkflow`, same id) | usually one |
+
+```java
+// Java (evm-contract-sequencer-contracts)
+WorkflowDefinition.Api api = WorkflowXmlParser.parseApi("""
+        <wf:api method="POST" url="/api/onboarding/{target}/investors/{caller}/subscription-requests">
+          <wf:param type="uint256" name="notional" required="true"/>
+          <wf:param type="string" name="taxId" required="true"/>
+        </wf:api>""", "subscribe");
+deployer.publisher().updateStepApi(sequencerAddress, "smart-bond", "subscribe", api);   // null removes the API endpoint
+```
+
+```js
+// JavaScript (npm package)
+await updateStepApi(sequencer, "smart-bond", "subscribe", loadWorkflow(file).steps.find((s) => s.id === "subscribe").api);
+```
+
+**Reading what is published.** Every definition change (`defineWorkflow`, `addSteps`, `setStepApi`) emits
+`WorkflowDefinitionChanged(workflowKey, workflowId, call)` with its complete call data. Replaying these events
+gives the current definition and its history:
+- Java: `new PublishedWorkflowReader(web3j).read(sequencer, workflowId)` returns the definition and history,
+  and `WorkflowXmlWriter.write(definition)` turns the definition into workflow XML.
+- JavaScript: `loadPublishedWorkflow(sequencer, workflowId)` returns the definition in `WorkflowInput` format
+  and the history.
+
+The chain stays the only source; no copy of the XML has to be kept. The node must allow `eth_getLogs` for the
+sequencer (a view returning the complete definition would exceed the EIP-170 size limit).
+
+**Admin UI.** `sequencer-demo` contains `admin.html`:
+- load a workflow from the chain,
+- edit the API endpoint of a step in a form (parameters with source and *required* flag), saved with `setStepApi`,
+- edit the complete definition as XML: validate, then write back with `defineWorkflow`,
+- show the history.
+
+In the demo, the backend signs with the development key of the sequencer owner. In a real application the
+owner signs in its own wallet, ideally a multisig or a timelock, and the backend never holds the key.
+
+**Required parameters.** `required="true"` marks mandatory API parameters (transaction parameters are always
+required). The XML carries `required="true"`; frontends must not send the API call without a value
+(the demo frontend marks such fields with `*`).
+
 ## Notes
 
 - `evaluateXml` runs as `eth_call`, so it costs no gas. It is still subject to the node's gas cap for

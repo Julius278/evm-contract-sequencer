@@ -23,6 +23,8 @@ const { loadWorkflow, publishWorkflow } = require("evm-contract-sequencer");
 // gas-aware: estimates first, usually one transaction, splits automatically if the workflow does not fit into a block
 await publishWorkflow(sequencerContract, loadWorkflow("workflows/my-product-workflow.xml"));
 // options: { maxGasPerTransaction, maxStepsPerTransaction, gasMarginPercent }
+await updateStepApi(sequencerContract, workflowId, stepId, api);          // replace the API endpoint of one step
+const { workflow, history } = await loadPublishedWorkflow(sequencerContract, workflowId);
 ```
 
 CLI: `npx sequencer-validate-workflow <workflow.xml>... [--abi <artifact-or-abi.json>]`
@@ -32,7 +34,8 @@ CLI: `npx sequencer-validate-workflow <workflow.xml>... [--abi <artifact-or-abi.
 - `contracts.ContractSequencer`, `contracts.SequencerXmlRenderer`: web3j wrappers.
 - `workflow.SequencerDeployer`: deploy sequencer + renderer (and a registry), publish workflow XML, bind contracts.
 - `workflow.WorkflowPublisher`: gas-aware publishing (estimate first, fewest transactions, automatic split).
-- `workflow.WorkflowXmlParser`: parse and validate definitions.
+- `workflow.WorkflowXmlParser`: parse and validate definitions (also a single `<wf:api>` element).
+- `workflow.PublishedWorkflowReader`, `workflow.WorkflowXmlWriter`: read the published definition and history from the chain events, write it as workflow XML.
 - `abi.CalldataEncoder`, `abi.EvmCall`: encode step transactions, parse `evmstate:call` notation.
 
 See [docs/INTEGRATION.md](../docs/INTEGRATION.md).

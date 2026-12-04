@@ -2,6 +2,8 @@
 //   loadWorkflow(file)                 parses and validates a workflow definition (same rules as the Java WorkflowXmlParser)
 //   publishWorkflow(sequencer, wf)     writes it to a ContractSequencer with as few transactions as fit into the
 //                                      gas budget, usually one (ethers v6 contract with owner signer)
+//   updateStepApi(sequencer, id, step, api)  replaces the API endpoint of one step (setStepApi)
+//   loadPublishedWorkflow(sequencer, id)     current definition and history, rebuilt from the change events
 // The definitions are deployment data: after publishing, the sequencer contract is the only source of the workflow.
 const fs = require("fs");
 const { XMLParser } = require("fast-xml-parser");
@@ -52,7 +54,8 @@ function parseParam(node) {
   const param = {
     paramType: node["@_type"], name: node["@_name"], description: node["@_description"] || "",
     sourceKind: SourceKind.None, selector: "0x00000000", argKind: ArgKind.None, arg: 0n, call: "", constantValue: "0x",
-    byReference: node["@_reference"] === "true"
+    byReference: node["@_reference"] === "true",
+    required: node["@_required"] === "true"
   };
   const call = node["@_evmstate:call"];
   if (call !== undefined) {
@@ -133,7 +136,8 @@ function parseWorkflow(xml) {
     id: s["@_id"],
     label: s["@_label"] || s["@_id"],
     transact: s["@_transact"],
-    params: (s["wf:param"] || []).map(parseParam),
+    // transaction parameters are always required (ABI)
+    params: (s["wf:param"] || []).map((p) => ({ ...parseParam(p), required: true })),
     fromStateMask: s["@_from"].split(/\s+/).reduce((m, n) => m | (1n << BigInt(stateIndex(n))), 0n),
     toState: stateIndex(s["@_to"]),
     roleMask: (s["@_roles"] ? s["@_roles"].split(/\s+/) : []).reduce((m, n) => m | (1n << BigInt(roleIndex(n))), 0n),
@@ -265,4 +269,57 @@ async function publishWorkflow(sequencer, wf, { maxStepsPerTransaction = Infinit
   return receipts;
 }
 
-module.exports = { loadWorkflow, parseWorkflow, publishWorkflow, toWorkflowInput, parseCall, ArgKind, Op, OperandKind, SourceKind };
+/**
+ * Replaces the API endpoint of one step on chain (setStepApi), e.g. after the backend endpoint got an additional
+ * required parameter. api: the step's api from loadWorkflow (or null to remove the API endpoint).
+ * The transaction is estimated first and sent with estimate + gasMarginPercent as gas limit.
+ */
+async function updateStepApi(sequencer, workflowId, stepId, api, { gasMarginPercent = 20 } = {}) {
+  const input = api || NO_API;
+  let estimate;
+  try {
+    estimate = await sequencer.setStepApi.estimateGas(workflowId, stepId, input);
+  } catch (e) {
+    throw new Error(`Workflow '${workflowId}': setStepApi(${stepId}) would revert: ${revertReason(e) || e.message}`);
+  }
+  const gasLimit = (estimate * BigInt(100 + gasMarginPercent)) / 100n;
+  return (await sequencer.setStepApi(workflowId, stepId, input, { gasLimit })).wait();
+}
+
+/** Decoded ABI value as plain objects (tuples) and arrays, guided by its ABI type (ethers ParamType). */
+function plain(value, type) {
+  if (type.isArray()) return Array.from(value, (v) => plain(v, type.arrayChildren));
+  if (type.isTuple()) return Object.fromEntries(type.components.map((c, i) => [c.name, plain(value[i], c)]));
+  return value;
+}
+
+/**
+ * The definition as currently published, rebuilt from the WorkflowDefinitionChanged events (last defineWorkflow,
+ * then the later addSteps and setStepApi), plus the history of changes.
+ * @returns { workflow: WorkflowInput-like object, history: [{ blockNumber, transactionHash, change }] }
+ */
+async function loadPublishedWorkflow(sequencer, workflowId, { fromBlock = 0 } = {}) {
+  const logs = await sequencer.queryFilter(sequencer.filters.WorkflowDefinitionChanged(ethers.id(workflowId)), fromBlock);
+  let workflow = null;
+  const history = [];
+  for (const log of logs) {
+    const tx = sequencer.interface.parseTransaction({ data: log.args.call });
+    const arg = (i) => plain(tx.args[i], tx.fragment.inputs[i]);
+    history.push({ blockNumber: log.blockNumber, transactionHash: log.transactionHash, change: tx.name });
+    if (tx.name === "defineWorkflow") {
+      workflow = arg(0);
+    } else if (tx.name === "addSteps" && workflow) {
+      workflow.steps.push(...arg(1));
+    } else if (tx.name === "setStepApi" && workflow) {
+      const step = workflow.steps.find((st) => st.id === tx.args[1]);
+      if (step) step.api = arg(2);
+    }
+  }
+  if (!workflow) throw new Error(`Workflow '${workflowId}' was not published by this sequencer`);
+  return { workflow, history };
+}
+
+module.exports = {
+  loadWorkflow, parseWorkflow, publishWorkflow, updateStepApi, loadPublishedWorkflow, toWorkflowInput, parseCall,
+  ArgKind, Op, OperandKind, SourceKind
+};

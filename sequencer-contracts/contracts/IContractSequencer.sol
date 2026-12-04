@@ -46,6 +46,7 @@ interface IContractSequencer {
         string call;              // evmstate:call notation of the read
         bytes constantValue;      // SourceKind.Constant: ABI-encoded value
         bool byReference;         // SourceKind.Read: only the reference (call) is returned, never the value
+        bool required;            // the client must provide a value (transaction parameters always are)
     }
 
     /// @notice Role of a workflow definition: a condition on the caller.
@@ -108,6 +109,7 @@ interface IContractSequencer {
         bool byReference;         // value is not included; the client resolves source on the target when sending
         bool hasValue;
         bytes value;              // ABI-encoded suggested value (decode with paramType)
+        bool required;
     }
 
     struct ApiResult {
@@ -156,6 +158,11 @@ interface IContractSequencer {
     event ContractBound(address indexed target, string workflowId);
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
     event XmlRendererUpdated(address indexed previousRenderer, address indexed newRenderer);
+    event StepApiUpdated(string workflowId, string stepId);
+    /// @notice Emitted by every definition change (defineWorkflow, addSteps, setStepApi) with its complete call
+    /// data. Replaying these events (from the last defineWorkflow on) gives the current definition, e.g. for an
+    /// admin UI, and the history of changes. workflowKey = keccak256(bytes(workflowId)).
+    event WorkflowDefinitionChanged(bytes32 indexed workflowKey, string workflowId, bytes call);
 
     /*
      * Evaluation
@@ -213,6 +220,13 @@ interface IContractSequencer {
     /// @notice Appends steps to an existing workflow; for definitions too large for one transaction
     /// (define with the first steps, then append the rest).
     function addSteps(string calldata workflowId, StepInput[] calldata steps) external;
+
+    /// @notice Replaces the API endpoint of one step (method, url, description, parameters), e.g. after the
+    /// backend endpoint got an additional required parameter. Empty method removes the API endpoint.
+    function setStepApi(string calldata workflowId, string calldata stepId, ApiInput calldata api) external;
+
+
+
 
     /// @notice All contracts with this runtime code follow the workflow (e.g. every clone of a factory).
     function bindCodehash(bytes32 codehash, string calldata workflowId) external;

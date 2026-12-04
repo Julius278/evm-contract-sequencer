@@ -78,9 +78,9 @@ class WorkflowXmlParserTest {
 		// selector of the Solidity signature: web3j encodes the nested structs as the expected tuple types
 		String selector = org.web3j.crypto.Hash.sha3String(
 				"defineWorkflow((string,string,bytes4,string,string[],uint256,(string,(bytes4,uint8,uint256,uint8,uint8,uint256,string,string))[],"
-						+ "(string,string,string,uint256,uint8,uint256,bool,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool)[],"
+						+ "(string,string,string,uint256,uint8,uint256,bool,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool,bool)[],"
 						+ "(bytes4,uint8,uint256,uint8,uint8,uint256,string,string)[],"
-						+ "(string,string,string,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool)[]))[]))").substring(0, 10);
+						+ "(string,string,string,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool,bool)[]))[]))").substring(0, 10);
 		assertThat(data).startsWith(selector);
 	}
 
@@ -109,6 +109,47 @@ class WorkflowXmlParserTest {
 				<wf:steps><wf:step id="s" from="A" to="A" transact="go()">
 				<wf:api method="FETCH" url="/x"/></wf:step></wf:steps>"""))
 				.hasMessageContaining("api method must be one of");
+	}
+
+	@Test
+	void transactionParametersAreAlwaysRequiredApiParametersOnlyIfMarked() throws Exception {
+		var subscribe = smartBond().steps().stream().filter(s -> s.id().equals("subscribe")).findFirst().orElseThrow();
+		assertThat(subscribe.params()).allMatch(WorkflowDefinition.Param::required);
+		assertThat(subscribe.api().params()).extracting(WorkflowDefinition.Param::required).containsExactly(true, true, false);
+	}
+
+	@Test
+	void writesXmlThatParsesToTheSameDefinition() throws Exception {
+		WorkflowDefinition original = smartBond();
+		String xml = WorkflowXmlWriter.write(original);
+		WorkflowDefinition reparsed = WorkflowXmlParser.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), "written");
+		assertThat(withoutSource(reparsed)).isEqualTo(withoutSource(original));
+		assertThat(xml).contains("<wf:api ").contains("method=\"POST\"").contains("required=\"true\"");
+	}
+
+	@Test
+	void convertsThePublishedFormatBackToTheDefinition() throws Exception {
+		WorkflowDefinition original = smartBond();
+		var steps = original.steps().stream().map(s -> WorkflowPublisher.toContract(original, s)).toList();
+		var input = WorkflowPublisher.toWorkflowInput(original, steps);
+		WorkflowDefinition back = PublishedWorkflowReader.toDefinition(input, input.steps, "chain");
+		assertThat(withoutSource(back)).isEqualTo(withoutSource(original));
+	}
+
+	@Test
+	void parsesASingleApiElement() {
+		var api = WorkflowXmlParser.parseApi("""
+				<wf:api method="post" url="/onboarding/{target}/{caller}">
+				  <wf:param type="string" name="taxId" required="true"/>
+				</wf:api>""", "subscribe");
+		assertThat(api.method()).isEqualTo("POST");
+		assertThat(api.params().get(0).required()).isTrue();
+		assertThatThrownBy(() -> WorkflowXmlParser.parseApi("<wf:api method=\"POST\" url=\"/x/{nope}\"/>", "s"))
+				.hasMessageContaining("placeholder {nope}");
+	}
+
+	private static WorkflowDefinition withoutSource(WorkflowDefinition wf) {
+		return new WorkflowDefinition(wf.id(), wf.name(), wf.stateCall(), wf.states(), wf.roles(), wf.steps(), "");
 	}
 
 	@Test

@@ -66,7 +66,7 @@ contract ContractSequencer is IContractSequencer {
     }
 
 
-    string public constant VERSION = "1.5.0";
+    string public constant VERSION = "1.6.0";
 
     address public owner;
     address public xmlRenderer;
@@ -128,10 +128,13 @@ contract ContractSequencer is IContractSequencer {
         }
         _addSteps(wf, input.steps);
         emit WorkflowDefined(input.id);
+        emit WorkflowDefinitionChanged(key, input.id, msg.data);
     }
 
     function addSteps(string calldata workflowId, StepInput[] calldata steps) external onlyOwner {
-        _addSteps(_workflow(_key(workflowId)), steps);
+        bytes32 key = _key(workflowId);
+        _addSteps(_workflow(key), steps);
+        emit WorkflowDefinitionChanged(key, workflowId, msg.data);
     }
 
     function _addSteps(Workflow storage wf, StepInput[] calldata steps) internal {
@@ -158,13 +161,38 @@ contract ContractSequencer is IContractSequencer {
             _store(step.guards.push(), input.guards[i]);
         }
         if (bytes(input.api.method).length > 0) {
-            step.api.method = input.api.method;
-            step.api.url = input.api.url;
-            step.api.description = input.api.description;
-            for (uint256 i = 0; i < input.api.params.length; i++) {
-                _storeParam(step.api.params.push(), input.api.params[i]);
-            }
+            _storeApi(step.api, input.api);
         }
+    }
+
+    function _storeApi(Api storage api, ApiInput calldata input) internal {
+        api.method = input.method;
+        api.url = input.url;
+        api.description = input.description;
+        for (uint256 i = 0; i < input.params.length; i++) {
+            _storeParam(api.params.push(), input.params[i]);
+        }
+    }
+
+    /// @notice Replaces the API endpoint of one step; empty method removes it.
+    function setStepApi(string calldata workflowId, string calldata stepId, ApiInput calldata api) external onlyOwner {
+        bytes32 key = _key(workflowId);
+        Workflow storage wf = _workflow(key);
+        Step storage step = wf.steps[_stepIndex(wf, stepId)];
+        delete step.api;
+        if (bytes(api.method).length > 0) {
+            _storeApi(step.api, api);
+        }
+        emit StepApiUpdated(workflowId, stepId);
+        emit WorkflowDefinitionChanged(key, workflowId, msg.data);
+    }
+
+    function _stepIndex(Workflow storage wf, string calldata stepId) internal view returns (uint256) {
+        bytes32 id = keccak256(bytes(stepId));
+        for (uint256 i = 0; i < wf.steps.length; i++) {
+            if (keccak256(bytes(wf.steps[i].id)) == id) return i;
+        }
+        revert("Unknown step");
     }
 
     function _storeParam(Param storage p, Param calldata param) internal {
@@ -178,6 +206,7 @@ contract ContractSequencer is IContractSequencer {
         p.call = param.call;
         p.constantValue = param.constantValue;
         p.byReference = param.byReference;
+        p.required = param.required;
     }
 
     /// @notice All contracts with this runtime code follow the workflow (e.g. every bond of a factory).
@@ -349,6 +378,7 @@ contract ContractSequencer is IContractSequencer {
             params[i].paramType = p.paramType;
             params[i].name = p.name;
             params[i].description = p.description;
+            params[i].required = p.required;
             if (p.sourceKind == SourceKind.Constant) {
                 params[i].source = "constant";
                 params[i].hasValue = true;

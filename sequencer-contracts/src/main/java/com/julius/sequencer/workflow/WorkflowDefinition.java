@@ -42,9 +42,14 @@ public record WorkflowDefinition(
 	 * @param argKind     argument of that read
 	 * @param constant    suggested constant value (null: none)
 	 * @param byReference only the reference (call) is returned, never the value
+	 * @param required    the client must provide a value (always true for transaction parameters)
 	 */
 	public record Param(String type, String name, String description, String call, ArgKind argKind, BigInteger arg,
-			String constant, boolean byReference) {
+			String constant, boolean byReference, boolean required) {
+
+		Param withRequired(boolean value) {
+			return new Param(type, name, description, call, argKind, arg, constant, byReference, value);
+		}
 	}
 
 	/** {@code <call>(arg) <op> <operand>}; enum ordinals match IContractSequencer.sol. */

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sequencer Admin</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2230; --muted: #5d6677; --border: #dde1e8;
+    --accent: #2f5bd3; --accent-soft: #e7edfc; --ok: #1d7a46; --ok-soft: #e3f4ea;
+    --bad: #b3261e; --bad-soft: #fbe9e7;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12151b; --panel: #1b2029; --text: #e6e9ef; --muted: #9aa3b2; --border: #2c3340;
+      --accent: #7ea2ff; --accent-soft: #1f2a45; --ok: #6fd39b; --ok-soft: #173326;
+      --bad: #ff8a80; --bad-soft: #3a1d1b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  label { color: var(--muted); font-size: 13px; }
+  input, select, button, textarea { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; }
+  input.addr { flex: 1 1 360px; font-family: var(--mono); font-size: 13px; }
+  textarea { width: 100%; min-height: 360px; font-family: var(--mono); font-size: 12.5px; }
+  button { cursor: pointer; background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.secondary { background: var(--panel); color: var(--accent); }
+  button.danger { background: var(--panel); color: var(--bad); border-color: var(--bad); }
+  code, .mono { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+  .msg { font-size: 13px; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.error { color: var(--bad); }
+  .msg.ok { color: var(--ok); }
+  .hidden { display: none !important; }
+  .editor { margin-top: 12px; padding: 12px; border: 2px solid var(--accent); border-radius: 8px; background: var(--accent-soft); }
+  .editor .grid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; }
+  .editor .grid input, .editor .grid select { width: 100%; }
+  .params td input, .params td select { width: 100%; font-size: 12.5px; padding: 4px 6px; }
+  .params td.narrow { width: 1%; white-space: nowrap; }
+  .empty { color: var(--muted); font-style: italic; }
+  @media (max-width: 700px) { .params { display: block; overflow-x: auto; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sequencer Admin</h1>
+  <p class="sub">Edit the workflow definitions of a ContractSequencer. The current definition is read from the chain
+    (change events). Changes are signed by the sequencer owner (here: the demo operator account). <a href="index.html">Back to the steps view</a></p>
+
+  <section class="panel">
+    <h2>Sequencer and workflow</h2>
+    <div class="row">
+      <input class="addr" id="sequencer" placeholder="Sequencer address 0x…" aria-label="Sequencer address">
+      <button class="secondary" id="listBtn">List workflows</button>
+      <select id="workflow" aria-label="Workflow"></select>
+      <button id="loadBtn">Load</button>
+    </div>
+    <div class="msg" id="loadMsg"></div>
+  </section>
+
+  <section class="panel hidden" id="stepsPanel">
+    <h2>Steps and API endpoints</h2>
+    <p class="sub">Replace the API endpoint of a single step (one <code>setStepApi</code> transaction), e.g. when the backend endpoint
+      gets an additional required parameter. Transaction parameters, roles and guards are changed in the XML below.</p>
+    <table>
+      <thead><tr><th>Step</th><th>State</th><th>Transaction</th><th>API endpoint</th><th></th></tr></thead>
+      <tbody id="steps"></tbody>
+    </table>
+    <div class="editor hidden" id="apiEditor">
+      <h2 id="apiEditorTitle">API endpoint</h2>
+      <div class="grid">
+        <label for="apiMethod">Method</label>
+        <select id="apiMethod"><option>POST</option><option>GET</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
+        <label for="apiUrl">URL</label>
+        <input id="apiUrl" class="mono" placeholder="/api/…/{target}/…/{caller}">
+        <label for="apiDescription">Description</label>
+        <input id="apiDescription">
+      </div>
+      <p class="sub" style="margin:10px 0 6px">Parameters (placeholders in the URL: <code>{target}</code>, <code>{caller}</code>, <code>{parameterName}</code>)</p>
+      <table class="params">
+        <thead><tr><th>Name</th><th>Type</th><th>Description</th><th>Required</th><th>Source</th><th>evmstate:call</th><th>arg</th><th>Value</th><th></th></tr></thead>
+        <tbody id="apiParams"></tbody>
+      </table>
+      <div class="row" style="margin-top:10px">
+        <button class="secondary" id="addParamBtn">Add parameter</button>
+        <span style="flex:1"></span>
+        <button class="danger" id="removeApiBtn">Remove API endpoint</button>
+        <button class="secondary" id="cancelApiBtn">Cancel</button>
+        <button id="saveApiBtn">Save (setStepApi)</button>
+      </div>
+      <div class="msg" id="apiMsg"></div>
+    </div>
+  </section>
+
+  <section class="panel hidden" id="xmlPanel">
+    <h2>Complete definition (XML)</h2>
+    <p class="sub">Everything: states, roles, steps, transaction parameters, guards, API endpoints. Saving writes the complete
+      definition again (<code>defineWorkflow</code>, gas-aware, usually one transaction).</p>
+    <textarea id="xml" spellcheck="false" aria-label="Workflow XML"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="secondary" id="validateBtn">Validate</button>
+      <button class="secondary" id="resetBtn">Reset to published</button>
+      <span style="flex:1"></span>
+      <button id="publishBtn">Publish (defineWorkflow)</button>
+    </div>
+    <div class="msg" id="xmlMsg"></div>
+  </section>
+
+  <section class="panel hidden" id="historyPanel">
+    <h2>History</h2>
+    <table>
+      <thead><tr><th>Block</th><th>Change</th><th>Detail</th><th>Transaction</th></tr></thead>
+      <tbody id="history"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const state = { loaded: null, editing: null };
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const msg = (el, text, kind) => { el.textContent = text || ""; el.className = "msg" + (kind ? " " + kind : ""); };
+  const base = () => `/api/demo/admin/sequencers/${$("sequencer").value.trim()}`;
+
+  async function json(path, options = {}) {
+    const res = await fetch(path, { headers: { "Accept": "application/json", "Content-Type": "application/json" }, ...options });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || res.statusText);
+    return body;
+  }
+
+  async function init() {
+    try {
+      const deployment = await json("/api/demo/deployment");
+      $("sequencer").value = deployment.sequencer;
+      await list();
+    } catch (e) { msg($("loadMsg"), e.message, "error"); }
+  }
+
+  async function list() {
+    const ids = await json(`${base()}/workflows`);
+    $("workflow").innerHTML = ids.map((id) => `<option>${esc(id)}</option>`).join("");
+  }
+
+  async function load() {
+    msg($("loadMsg"), "loading from chain…");
+    try {
+      const wf = await json(`${base()}/workflows/${encodeURIComponent($("workflow").value)}`);
+      state.loaded = wf;
+      $("xml").value = wf.xml;
+      renderSteps(wf);
+      renderHistory(wf.history);
+      ["stepsPanel", "xmlPanel", "historyPanel"].forEach((id) => $(id).classList.remove("hidden"));
+      $("apiEditor").classList.add("hidden");
+      msg($("loadMsg"), `workflow "${wf.id}": ${wf.steps.length} steps, ${wf.history.length} changes`, "ok");
+    } catch (e) { msg($("loadMsg"), e.message, "error"); }
+  }
+
+  function renderSteps(wf) {
+    $("steps").innerHTML = wf.steps.map((s, i) => `<tr>
+      <td><strong>${esc(s.label)}</strong><br><code>${esc(s.id)}</code></td>
+      <td>${esc(s.from.join(", "))} → ${esc(s.to)}</td>
+      <td><code>${esc(s.transact)}</code></td>
+      <td>${s.api ? `<span class="badge">${esc(s.api.method)}</span> <code>${esc(s.api.url)}</code><br>${s.api.params.map((p) => esc(p.name) + (p.required ? "*" : "")).join(", ")}` : '<span class="empty">none</span>'}</td>
+      <td><button class="secondary" data-edit="${i}">${s.api ? "Edit API" : "Add API"}</button></td>
+    </tr>`).join("");
+    document.querySelectorAll("[data-edit]").forEach((b) => { b.onclick = () => openEditor(wf.steps[Number(b.dataset.edit)]); });
+  }
+
+  function renderHistory(history) {
+    $("history").innerHTML = history.map((h) => `<tr><td>${esc(h.blockNumber)}</td><td>${esc(h.function)}</td>
+      <td>${esc(h.detail)}</td><td><code>${esc(h.transactionHash)}</code></td></tr>`).join("");
+  }
+
+  function openEditor(step) {
+    state.editing = step;
+    const api = step.api || { method: "POST", url: "", description: "", params: [] };
+    $("apiEditorTitle").textContent = `API endpoint of step "${step.id}"`;
+    $("apiMethod").value = api.method;
+    $("apiUrl").value = api.url;
+    $("apiDescription").value = api.description;
+    $("apiParams").innerHTML = "";
+    api.params.forEach(addParamRow);
+    $("removeApiBtn").classList.toggle("hidden", !step.api);
+    $("apiEditor").classList.remove("hidden");
+    msg($("apiMsg"), "");
+    $("apiEditor").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function addParamRow(p = {}) {
+    const tr = document.createElement("tr");
+    const source = p.source || "input";
+    tr.innerHTML = `
+      <td><input data-f="name" value="${esc(p.name)}" aria-label="name"></td>
+      <td><input data-f="type" value="${esc(p.type || "string")}" aria-label="type" class="mono"></td>
+      <td><input data-f="description" value="${esc(p.description)}" aria-label="description"></td>
+      <td class="narrow"><input type="checkbox" data-f="required" ${p.required ? "checked" : ""} aria-label="required"></td>
+      <td class="narrow"><select data-f="source" aria-label="source">
+        ${["input", "read", "reference", "constant"].map((s) => `<option ${s === source ? "selected" : ""}>${s}</option>`).join("")}</select></td>
+      <td><input data-f="call" value="${esc(p.call)}" aria-label="evmstate:call" class="mono" placeholder="view()(type)"></td>
+      <td class="narrow"><input data-f="arg" value="${esc(p.arg)}" aria-label="arg" class="mono" style="width:80px" placeholder="$caller"></td>
+      <td><input data-f="value" value="${esc(p.value)}" aria-label="value"></td>
+      <td class="narrow"><button class="danger" title="remove">✕</button></td>`;
+    tr.querySelector("button").onclick = () => tr.remove();
+    $("apiParams").appendChild(tr);
+  }
+
+  /** The edited API endpoint as <wf:api> element, validated by the backend with the same rules as workflow XML. */
+  function apiXml() {
+    const a = (name, value) => (value ? ` ${name}="${esc(value)}"` : "");
+    const params = [...$("apiParams").querySelectorAll("tr")].map((tr) => {
+      const f = (n) => tr.querySelector(`[data-f="${n}"]`);
+      const source = f("source").value;
+      const read = source === "read" || source === "reference";
+      return `  <wf:param${a("type", f("type").value.trim())}${a("name", f("name").value.trim())}${a("description", f("description").value)}`
+        + (read ? `${a("evmstate:call", f("call").value.trim())}${a("arg", f("arg").value.trim())}${source === "reference" ? ' reference="true"' : ""}` : "")
+        + (source === "constant" ? ` value="${esc(f("value").value)}"` : "")
+        + (f("required").checked ? ' required="true"' : "") + "/>";
+    });
+    return `<wf:api${a("method", $("apiMethod").value)}${a("url", $("apiUrl").value.trim())}${a("description", $("apiDescription").value)}>\n`
+      + params.join("\n") + "\n</wf:api>";
+  }
+
+  async function saveApi(remove) {
+    const step = state.editing;
+    msg($("apiMsg"), "sending setStepApi…");
+    try {
+      const r = await json(`${base()}/workflows/${encodeURIComponent(state.loaded.id)}/steps/${encodeURIComponent(step.id)}/api`, {
+        method: "PUT", body: JSON.stringify({ apiXml: remove ? null : apiXml() })
+      });
+      msg($("apiMsg"), `saved: tx ${r.transaction.hash}, gas ${r.transaction.gasUsed}`, "ok");
+      const keep = $("apiMsg").textContent;
+      await load();
+      msg($("loadMsg"), keep, "ok");
+    } catch (e) { msg($("apiMsg"), e.message, "error"); }
+  }
+
+  $("listBtn").onclick = () => list().catch((e) => msg($("loadMsg"), e.message, "error"));
+  $("loadBtn").onclick = load;
+  $("addParamBtn").onclick = () => addParamRow();
+  $("cancelApiBtn").onclick = () => $("apiEditor").classList.add("hidden");
+  $("saveApiBtn").onclick = () => saveApi(false);
+  $("removeApiBtn").onclick = () => saveApi(true);
+  $("resetBtn").onclick = () => { $("xml").value = state.loaded.xml; msg($("xmlMsg"), ""); };
+  $("validateBtn").onclick = async () => {
+    try {
+      const r = await json(`${base()}/workflows/${encodeURIComponent(state.loaded.id)}/validate`, { method: "POST", body: JSON.stringify({ xml: $("xml").value }) });
+      msg($("xmlMsg"), `valid: ${r.states} states, ${r.roles} roles, ${r.steps} steps`, "ok");
+    } catch (e) { msg($("xmlMsg"), e.message, "error"); }
+  };
+  $("publishBtn").onclick = async () => {
+    msg($("xmlMsg"), "publishing…");
+    try {
+      const r = await json(`${base()}/workflows/${encodeURIComponent(state.loaded.id)}`, { method: "PUT", body: JSON.stringify({ xml: $("xml").value }) });
+      const text = `published in ${r.transactions.length} transaction(s): ` + r.transactions.map((t) => `${t.steps} steps, gas ${t.gasUsed}`).join("; ");
+      await load();
+      msg($("xmlMsg"), text, "ok");
+    } catch (e) { msg($("xmlMsg"), e.message, "error"); }
+  };
+  init();
+})();
+</script>
+</body>
+</html>

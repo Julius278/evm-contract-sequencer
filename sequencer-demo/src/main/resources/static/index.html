@@ -71,7 +71,7 @@
 <body>
 <main>
   <h1>Contract Sequencer</h1>
-  <p class="sub">Shows what the product contract allows next. Everything below is rendered from the XML the product's sequencer returns on chain.</p>
+  <p class="sub">Shows what the product contract allows next. Everything below is rendered from the XML the product's sequencer returns on chain. <a href="admin.html">Admin</a></p>
 
   <section class="panel">
     <h2>Product</h2>
@@ -250,7 +250,7 @@
       const input = reference
         ? `<input id="p-${i}-${k}" class="ref" value="→ ${esc(source)}" disabled>`
         : `<input id="p-${i}-${k}" value="${esc(attr(p, "value") ?? "")}">`;
-      return `<label for="p-${i}-${k}">${esc(attr(p, "name"))} <code>${esc(attr(p, "type"))}</code></label>
+      return `<label for="p-${i}-${k}">${esc(attr(p, "name"))}${attr(p, "required") === "true" ? " *" : ""} <code>${esc(attr(p, "type"))}</code></label>
         ${input}
         ${hint ? `<div class="hint">${esc(hint)}</div>` : ""}`;
     }).join("");
@@ -276,7 +276,7 @@
     const params = children(api, "param").map((p, k) => {
       const source = call(p);
       const hint = [p.textContent, source ? `suggested by ${source}` : ""].filter(Boolean).join(" · ");
-      return `<label for="a-${i}-${k}">${esc(attr(p, "name"))} <code>${esc(attr(p, "type"))}</code></label>
+      return `<label for="a-${i}-${k}">${esc(attr(p, "name"))}${attr(p, "required") === "true" ? " *" : ""} <code>${esc(attr(p, "type"))}</code></label>
         <input id="a-${i}-${k}" value="${esc(attr(p, "value") ?? "")}">
         ${hint ? `<div class="hint">${esc(hint)}</div>` : ""}`;
     }).join("");
@@ -316,7 +316,16 @@
       const api = children(s, "api")[0];
       const out = $(`api-msg-${i}`);
       const values = {};
-      children(api, "param").forEach((p, k) => { values[attr(p, "name")] = $(`a-${i}-${k}`).value; });
+      const missing = [];
+      children(api, "param").forEach((p, k) => {
+        const value = $(`a-${i}-${k}`).value;
+        if (attr(p, "required") === "true" && value.trim() === "") missing.push(attr(p, "name"));
+        values[attr(p, "name")] = value;
+      });
+      if (missing.length) {
+        msg(out, `required: ${missing.join(", ")}`, true);
+        return;
+      }
       const url = apiUrl(root, api, values);
       const pathParams = [...attr(api, "url").matchAll(/\{([^}]*)\}/g)].map((m) => m[1]);
       const payload = Object.fromEntries(Object.entries(values).filter(([name]) => !pathParams.includes(name)));

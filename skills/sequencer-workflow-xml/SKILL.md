@@ -76,8 +76,9 @@ only names the contract, find the file. If an ABI or a Hardhat artifact exists, 
 
 6. **API endpoints (optional).** If the business process also offers an HTTP API for a step (e.g. an
    onboarding, booking or approval system), add `<wf:api method url description>` with its own `wf:param`
-   list. Its parameters may differ from the transaction parameters. Only add it when the user names such an
-   API or it is documented next to the contract; never invent URLs.
+   list. Its parameters may differ from the transaction parameters; mark mandatory ones with `required="true"`.
+   Only add it when the user names such an API or it is documented next to the contract; never invent URLs.
+   An API endpoint can later be replaced on its own (`setStepApi`), without republishing the workflow.
 
 7. **Write the XML.**
    - File name: `<id>-workflow.xml`.

@@ -97,6 +97,7 @@ roles is satisfied.
 | `evmstate:call` | no | read on the product that suggests the value; must return exactly `type` (any single ABI value, also `string`) |
 | `arg` | if the read has one input | `$caller` or a number |
 | `value` | no | constant suggested value (ABI-encoded with `type` at publication) |
+| `required` | no | `true`: the client must provide a value. Relevant for API parameters; transaction parameters are always required (and rendered with `required="true"`). |
 | `reference` | no | `true`: only the reference is returned, never the value; requires an `evmstate:call` **without** input; the client sends `{"evmstate:call": "..."}` and the value is read from the product when the transaction is encoded. Use it for product terms, documents and long strings. |
 
 No `evmstate:call` and no `value` = user input.

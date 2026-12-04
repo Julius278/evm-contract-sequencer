@@ -210,15 +210,38 @@ public class WorkflowPublisher {
 	}
 
 	static ContractSequencer.StepInput toContract(WorkflowDefinition wf, Step step) {
-		WorkflowDefinition.Api api = step.api();
-		ContractSequencer.ApiInput apiInput = api == null
-				? new ContractSequencer.ApiInput("", "", "", List.of())
-				: new ContractSequencer.ApiInput(api.method(), api.url(), api.description(),
-						api.params().stream().map(WorkflowPublisher::toContract).toList());
+		ContractSequencer.ApiInput apiInput = toContract(step.api());
 		return new ContractSequencer.StepInput(step.id(), step.label(), step.transact(), wf.fromStateMask(step),
 				BigInteger.valueOf(wf.stateIndex(step.to())), wf.roleMask(step), step.optional(),
 				step.params().stream().map(WorkflowPublisher::toContract).toList(),
 				step.guards().stream().map(WorkflowPublisher::toContract).toList(), apiInput);
+	}
+
+	/** null = no API endpoint (empty method). */
+	static ContractSequencer.ApiInput toContract(WorkflowDefinition.Api api) {
+		return api == null
+				? new ContractSequencer.ApiInput("", "", "", List.of())
+				: new ContractSequencer.ApiInput(api.method(), api.url(), api.description(),
+						api.params().stream().map(WorkflowPublisher::toContract).toList());
+	}
+
+	/**
+	 * Replaces the API endpoint of one step (setStepApi), e.g. after the backend endpoint got an additional
+	 * required parameter. null removes the API endpoint. Estimated first, sent with estimate + margin as gas limit.
+	 */
+	public TransactionReceipt updateStepApi(String sequencerAddress, String workflowId, String stepId, WorkflowDefinition.Api api)
+			throws Exception {
+		Function function = new Function("setStepApi",
+				List.of(new Utf8String(workflowId), new Utf8String(stepId), toContract(api)), List.of());
+		String data = FunctionEncoder.encode(function);
+		BigInteger estimate = estimate(sequencerAddress, data, "setStepApi(" + stepId + ")", workflowId);
+		if (estimate == null) {
+			throw new IllegalStateException("Workflow '" + workflowId + "': setStepApi(" + stepId + ") cannot be estimated");
+		}
+		TransactionReceipt receipt = send(sequencerAddress, data, withMargin(estimate));
+		LOG.log(System.Logger.Level.INFO, "Workflow ''{0}'': API endpoint of step ''{1}'' replaced, gas used {2}",
+				workflowId, stepId, receipt.getGasUsed());
+		return receipt;
 	}
 
 	static ContractSequencer.Condition toContract(Condition c) {
@@ -234,6 +257,7 @@ public class WorkflowPublisher {
 				? Numeric.hexStringToByteArray(FunctionEncoder.encodeConstructor(List.of(CalldataEncoder.toType(p.type(), p.constant()))))
 				: new byte[0];
 		return new ContractSequencer.Param(p.type(), p.name(), p.description(), BigInteger.valueOf(kind.ordinal()), selector,
-				BigInteger.valueOf(p.argKind().ordinal()), p.arg(), p.call() != null ? p.call() : "", constant, p.byReference());
+				BigInteger.valueOf(p.argKind().ordinal()), p.arg(), p.call() != null ? p.call() : "", constant, p.byReference(),
+				p.required());
 	}
 }

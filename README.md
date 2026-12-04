@@ -94,6 +94,11 @@ complete workflow). The publishers estimate the gas first and split large workfl
 A step can additionally offer an **API endpoint** (`<wf:api method url>` with its own parameters), e.g. an
 issuer's onboarding API. It appears as `<seq:api>` in the XML and is called by the frontend.
 
+Published workflows can be changed by the sequencer owner: the API endpoint of a single step with `setStepApi`
+(e.g. an additional required parameter), everything else by writing the definition again. Every change emits
+`WorkflowDefinitionChanged`, so the current definition and its history can be read back from the chain
+(`PublishedWorkflowReader`, `loadPublishedWorkflow`). The demo has an admin UI for this (`admin.html`).
+
 Full format: [`skills/sequencer-workflow-xml/references/workflow-format.md`](skills/sequencer-workflow-xml/references/workflow-format.md).
 Examples: [`sequencer-demo/workflows`](sequencer-demo/workflows).
 
@@ -131,7 +136,7 @@ Prerequisites: Java 21, Maven, Node.js/npm. Built with Spring Boot 4.2 and web3j
 ```bash
 mvn install                                   # all modules (the demo runs npm install itself)
 cd sequencer-demo
-npm test                                      # Hardhat: product, sequencer, XML rendering, contract sizes (44 tests)
+npm test                                      # Hardhat: product, sequencer, XML rendering, contract sizes (47 tests)
 npm run node                                  # local chain (separate terminal)
 npm run deploy:demo                           # deployment -> sequencer-demo/target/demo-deployment.json
 cd .. && SEQUENCER_IT_RPC_URL=http://127.0.0.1:8545 mvn test   # + integration tests against the chain
@@ -164,8 +169,8 @@ Current sizes:
 
 | Contract | Size |
 |---|---|
-| ContractSequencer | 17.3 KiB |
-| SequencerXmlRenderer | 14.2 KiB |
+| ContractSequencer | 18.5 KiB |
+| SequencerXmlRenderer | 14.3 KiB |
 | SmartBond | 14.6 KiB |
 | SequencerRegistry | 1.4 KiB |
 | Factory | 2.1 KiB |
@@ -179,6 +184,7 @@ npm run node
 npm run deploy:demo
 mvn spring-boot:run -Dspring-boot.run.profiles=demo
 # http://localhost:8080 → choose a demo product → choose "Ask as" → execute steps
+# http://localhost:8080/admin.html → edit API endpoints of steps or the complete workflow, see the history
 ```
 
 The demo profile uses the publicly known Hardhat development keys (operator, issuer, investorA,

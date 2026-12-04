@@ -77,7 +77,8 @@ public final class WorkflowXmlParser {
 		List<Step> steps = new ArrayList<>();
 		for (Element step : children(single(root, "steps"), "step")) {
 			String transact = step.getAttribute("transact");
-			List<Param> params = children(step, "param").stream().map(p -> param(p, source)).toList();
+			// transaction parameters are always required (ABI)
+			List<Param> params = children(step, "param").stream().map(p -> param(p, source).withRequired(true)).toList();
 			List<Condition> guards = children(step, "guard").stream().map(g -> condition(g, source)).toList();
 			Element apiElement = optional(step, "api");
 			steps.add(new Step(step.getAttribute("id"),
@@ -99,6 +100,20 @@ public final class WorkflowXmlParser {
 			}
 		}
 		return wf;
+	}
+
+	/**
+	 * Parses a single {@code <wf:api>} element (e.g. edited in an admin UI). The element may omit the namespace
+	 * declarations; they are added if missing.
+	 */
+	public static WorkflowDefinition.Api parseApi(String apiXml, String stepId) {
+		String xml = apiXml.contains("xmlns:wf=") ? apiXml
+				: apiXml.replaceFirst("<wf:api", "<wf:api xmlns:wf=\"" + WF_NS + "\" xmlns:evmstate=\"" + EVMSTATE_NS + "\"");
+		Element root = load(new java.io.ByteArrayInputStream(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8))).getDocumentElement();
+		if (!WF_NS.equals(root.getNamespaceURI()) || !"api".equals(root.getLocalName())) {
+			throw new IllegalArgumentException("Root element must be wf:api");
+		}
+		return api(root, stepId, "api of step " + stepId);
 	}
 
 	private static final Set<String> API_METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
@@ -140,13 +155,15 @@ public final class WorkflowXmlParser {
 			if (byReference && arg[0] != ArgKind.NONE) {
 				throw new IllegalArgumentException(source + ": " + call + ": references must be reads without argument");
 			}
-			return new Param(type, name, e.getAttribute("description"), call, (ArgKind) arg[0], (BigInteger) arg[1], null, byReference);
+			return new Param(type, name, e.getAttribute("description"), call, (ArgKind) arg[0], (BigInteger) arg[1], null, byReference,
+					Boolean.parseBoolean(e.getAttribute("required")));
 		}
 		if (byReference) {
 			throw new IllegalArgumentException(source + ": parameter " + name + ": reference=\"true\" needs an evmstate:call");
 		}
 		String constant = e.hasAttribute("value") ? e.getAttribute("value") : null;
-		return new Param(type, name, e.getAttribute("description"), null, ArgKind.NONE, BigInteger.ZERO, constant, false);
+		return new Param(type, name, e.getAttribute("description"), null, ArgKind.NONE, BigInteger.ZERO, constant, false,
+				Boolean.parseBoolean(e.getAttribute("required")));
 	}
 
 	private static Condition condition(Element e, String source) {
