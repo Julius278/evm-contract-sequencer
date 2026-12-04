@@ -78,6 +78,13 @@ dependency, deployment, and the AI skill that helps any AI assistant write the w
   `transact` + arguments and resolving references (`{"evmstate:call": …}`) on the product.
 - **Frontend:** parses the XML in the browser and shows the lifecycle, status, next step and all steps.
 
+### Sequence
+
+![Sequence diagram: setup, asking for the steps, executing a step](docs/images/sequencer-flow.png)
+
+Source: [`docs/diagrams/sequencer-flow.puml`](docs/diagrams/sequencer-flow.puml) (PlantUML; render with
+`java -jar plantuml.jar -tpng -o ../images docs/diagrams/sequencer-flow.puml`).
+
 ## Workflow definition
 
 A workflow XML maps a contract to states, roles, steps, guards and parameter sources. Reads use the
