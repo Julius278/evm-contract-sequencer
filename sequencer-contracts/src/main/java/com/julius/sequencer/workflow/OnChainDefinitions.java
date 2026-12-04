@@ -37,7 +37,7 @@ public final class OnChainDefinitions {
 				: kind == SourceKind.SELF ? Param.SELF : null;
 		// the chain keeps only the selector of an argument read (ArgKind.PRODUCT_READ), not its notation
 		return new Param(p.paramType, p.name, p.description, kind == SourceKind.READ ? p.call : null,
-				ArgKind.values()[p.argKind.intValue()], p.arg, null, constant, p.byReference, p.required, p.onTarget);
+				ArgKind.values()[p.argKind.intValue()], p.arg, null, constant, p.byReference, p.required, p.onCallee);
 	}
 
 	@SuppressWarnings({ "rawtypes", "unchecked" })

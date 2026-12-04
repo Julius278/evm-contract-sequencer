@@ -245,7 +245,7 @@
     const params = children(s, "param").map((p, k) => {
       const source = call(p);
       const reference = attr(p, "reference") === "true";
-      const from = attr(p, "on") === "target" ? "the step target" : "the product";
+      const from = attr(p, "on") === "callee" ? "the step callee" : "the product";
       const hint = [p.textContent, reference ? `reference: read from ${from} (${source}) when the transaction is built`
         : source ? `suggested by ${source}` : attr(p, "value") !== null ? "suggested by the workflow" : ""].filter(Boolean).join(" · ");
       const input = reference
@@ -259,7 +259,7 @@
     return `<div class="step ${attr(s, "next") === "true" ? "next" : ""} ${enabled ? "" : "disabled"}">
       <div class="step-head"><span class="step-title">${esc(attr(s, "label"))}</span><span>${flags}</span></div>
       <div class="mono" style="margin-top:4px">${esc(attr(s, "transact"))} → ${esc(attr(s, "to"))}</div>
-      ${attr(s, "evmstate:target") !== null ? `<div class="mono hint">sent to ${esc(attr(s, "target") || "(not readable)")} = ${esc(attr(s, "evmstate:target"))}</div>` : ""}
+      ${attr(s, "evmstate:callee") !== null ? `<div class="mono hint">sent to ${esc(attr(s, "callee") || "(not readable)")} = ${esc(attr(s, "evmstate:callee"))}</div>` : ""}
       ${guards ? `<ul class="guards">${guards}</ul>` : ""}
       ${params ? `<div class="params">${params}</div>` : ""}
       <div class="row" style="margin-top:10px">
@@ -298,25 +298,25 @@
   }
 
   /**
-   * Contract the step is sent to: the product, or another contract (evmstate:target, e.g. a payment contract).
-   * A step with evmstate:target and target="" has no readable target: never fall back to the product then.
+   * Contract the step is sent to: the product, or another contract (evmstate:callee, e.g. a payment contract).
+   * A step with evmstate:callee and callee="" has no readable callee: never fall back to the product then.
    */
-  function stepTarget(root, s) {
-    if (!s.hasAttributeNS(EVMSTATE, "target")) return attr(s, "target") || attr(root, "target");
-    if (!attr(s, "target")) throw new Error(`target ${s.getAttributeNS(EVMSTATE, "target")} is not readable on the product`);
-    return attr(s, "target");
+  function stepCallee(root, s) {
+    if (!s.hasAttributeNS(EVMSTATE, "callee")) return attr(s, "callee") || attr(root, "target");
+    if (!attr(s, "callee")) throw new Error(`callee ${s.getAttributeNS(EVMSTATE, "callee")} is not readable on the product`);
+    return attr(s, "callee");
   }
 
   function bind(root, s, i) {
     // references are passed as such and resolved when the transaction is encoded, on the contract they belong to
     const args = () => children(s, "param").map((p, k) => (attr(p, "reference") === "true"
-      ? { "evmstate:call": call(p), at: attr(p, "on") === "target" ? stepTarget(root, s) : attr(root, "target") }
+      ? { "evmstate:call": call(p), at: attr(p, "on") === "target" ? stepCallee(root, s) : attr(root, "target") }
       : $(`p-${i}-${k}`).value));
     const out = $(`msg-${i}`);
     const exec = document.querySelector(`[data-exec="${i}"]`);
     if (exec) exec.onclick = async () => {
       try {
-        const to = stepTarget(root, s);
+        const to = stepCallee(root, s);
         exec.disabled = true;
         msg(out, "sending…");
         const r = await json("/api/demo/transactions", { method: "POST", body: JSON.stringify({
@@ -356,7 +356,7 @@
     };
     document.querySelector(`[data-calldata="${i}"]`).onclick = async () => {
       try {
-        const to = stepTarget(root, s);
+        const to = stepCallee(root, s);
         const r = await json("/api/calldata", { method: "POST", body: JSON.stringify({ to, transact: attr(s, "transact"), args: args() }) });
         msg(out, `to:   ${to}\ndata: ${r.data}`);
       } catch (e) { msg(out, e.message, true); }

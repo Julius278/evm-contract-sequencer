@@ -94,9 +94,9 @@ complete workflow). The publishers estimate the gas first and split large workfl
 (`addSteps`), so they cannot run out of gas.
 
 Steps can be sent to **another contract** than the product, e.g. an external payment contract for delivery
-versus payment: `evmstate:target="paymentContract()(address)"` on the step, `on="target"` for guards and
+versus payment: `evmstate:callee="paymentContract()(address)"` on the step, `on="callee"` for guards and
 parameters read there, and arguments read on the product (`arg="currentTransferId()(uint256)"`). The result
-names the contract of every step (`<seq:step target="0x…">`).
+names the contract of every step (`<seq:step callee="0x…">`).
 
 A step can additionally offer an **API endpoint** (`<wf:api method url>` with its own parameters), e.g. an
 issuer's onboarding API. It appears as `<seq:api>` in the XML and is called by the frontend.
@@ -176,8 +176,8 @@ Current sizes:
 
 | Contract | Size |
 |---|---|
-| ContractSequencer | 22.1 KiB |
-| SequencerXmlRenderer | 14.0 KiB |
+| ContractSequencer | 23.1 KiB |
+| SequencerXmlRenderer | 14.5 KiB |
 | SmartBond | 14.6 KiB |
 | SequencerRegistry | 1.4 KiB |
 | Factory | 2.1 KiB |
@@ -213,7 +213,7 @@ investorB). Never use them on a real network.
   with the same code, including clones that somebody else created and initialized. Frontends check the origin
   separately (e.g. `factory.isBond(address)`, a registry assignment or a backend allowlist) before showing an
   address as a product or letting users sign against it. Details: [docs/INTEGRATION.md](docs/INTEGRATION.md#9-security-notes).
-- Steps with `evmstate:target` are sent to an address the product returns; the same origin check applies.
+- Steps with `evmstate:callee` are sent to an address the product returns; the same origin check applies.
 - Sequencer, registry and factory use OpenZeppelin `Ownable2Step`: a new owner has to accept the ownership,
   and `renounceOwnership()` is disabled.
   Use a multisig or timelock as owner in production.

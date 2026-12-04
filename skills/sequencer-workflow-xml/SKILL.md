@@ -80,15 +80,15 @@ only names the contract, find the file. If an ABI or a Hardhat artifact exists, 
    immutable or stored addresses such as `paymentContract`, callbacks (`onPaid`, `transferWithKey`,
    `onInceptionCompleted`), `require(msg.sender == paymentContract)`, interfaces of other contracts.
    - Steps users send to that contract go into the same workflow with
-     `evmstate:target="paymentContract()(address)"`; their guards and suggested values read there with
-     `on="target"`. Arguments can be reads on the product (`arg="currentTransferId()(uint256)"`), the
+     `evmstate:callee="paymentContract()(address)"`; their guards and suggested values read there with
+     `on="callee"`. Arguments can be reads on the product (`arg="currentTransferId()(uint256)"`), the
      product address is `$self`. See "Steps on another contract" in `references/workflow-format.md`.
    - Read the other contract's source as well (ask for it if it is not available). Its functions decide
      `transact`, the parameters and the guards of these steps.
    - Steps done by an operator, oracle or the other contract itself (completion, settlement, key release)
      get no step.
    - **Ask the user** (bundled, before writing these steps) when:
-     - the product has no public getter for the other contract's address (`evmstate:target` needs one);
+     - the product has no public getter for the other contract's address (`evmstate:callee` needs one);
      - the id the other contract uses for this product (transfer, payment or settlement id) has no
        argument-free getter on the product;
      - a needed view of the other contract takes two or more inputs (e.g. `stateOf(callback, id)`),
@@ -117,9 +117,9 @@ only names the contract, find the file. If an ABI or a Hardhat artifact exists, 
    npx sequencer-validate-workflow path/to/<id>-workflow.xml --abi path/to/artifact-or-abi.json
    ```
    - Without `--abi` it checks the format; with `--abi` it also checks every read and `transact` against
-     the contract ABI. Steps with `evmstate:target` are checked with `--target-abi <abi.json>` of the other
-     contract (reads with `on="target"` and their `transact`); with several target contracts once per
-     target: `--target-abi "paymentContract()(address)=<abi.json>"`.
+     the contract ABI. Steps with `evmstate:callee` are checked with `--callee-abi <abi.json>` of the other
+     contract (reads with `on="callee"` and their `transact`); with several callee contracts once per
+     callee: `--callee-abi "paymentContract()(address)=<abi.json>"`.
    - In a Java project: `WorkflowXmlParser.parse(Path)` from `evm-contract-sequencer-contracts` applies
      the same format rules.
    - Fix every error. Check every "non-final states without steps" note: it is either a transient state
@@ -152,5 +152,5 @@ only names the contract, find the file. If an ABI or a Hardhat artifact exists, 
   - unsigned comparisons in guards (no negative constants in guards);
   - reads for roles and guards return one 32-byte value;
   - at most one argument per read; argument reads are argument-free views on the product;
-  - one `evmstate:target` per step, read on the product (no chains such as `paymentContract().cashToken()`);
+  - one `evmstate:callee` per step, read on the product (no chains such as `paymentContract().cashToken()`);
   - references are argument-free reads.
