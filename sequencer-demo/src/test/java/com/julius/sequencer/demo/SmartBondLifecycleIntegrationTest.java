@@ -237,12 +237,12 @@ class SmartBondLifecycleIntegrationTest {
 	}
 
 	/**
-	 * Admin flow (admin.html): a backend endpoint gets an additional required parameter. The API endpoint of the
-	 * step is replaced with one transaction, the published definition is read back from the chain (events), edited
-	 * as XML and written back.
+	 * Admin flow (admin.html), with view calls only (no event logs): a backend endpoint gets an additional required
+	 * parameter. The API endpoint of the step is loaded from the chain (getStepApi), edited and written back with
+	 * one transaction (setStepApi); the workflow version counts up.
 	 */
 	@Test
-	void adminReplacesAStepApiAndEditsThePublishedDefinition() throws Exception {
+	void adminLoadsAndReplacesTheApiEndpointOfAStep() throws Exception {
 		var operator = org.web3j.crypto.Credentials.create("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
 		var deployer = new com.julius.sequencer.workflow.SequencerDeployer(web3j,
 				new org.web3j.tx.RawTransactionManager(web3j, operator, 31337),
@@ -252,51 +252,44 @@ class SmartBondLifecycleIntegrationTest {
 		String admin = "/api/demo/admin/sequencers/" + sequencer.getContractAddress();
 
 		assertThat(getJson(admin + "/workflows").get(0).asString()).isEqualTo("smart-bond");
+		JsonNode workflow = getJson(admin + "/workflows/smart-bond");
+		assertThat(workflow.get("version").asInt()).isEqualTo(1);
+		assertThat(workflow.get("steps").toString()).contains("subscribe");
 
-		// the onboarding endpoint now needs a tax id
+		// the product's current state and the steps offered there
+		String product = getJson("/api/demo/deployment").get("targets").get(1).get("address").asString();
+		deployer.bindContract(sequencer, product, "smart-bond");
+		JsonNode current = getJson(admin + "/products/" + product);
+		assertThat(current.get("state").asString()).isEqualTo("NotIssued");
+		assertThat(current.get("steps").get(0).get("id").asString()).isEqualTo("initIssuancePhase");
+
+		// load the API endpoint of a step, add a required parameter, write it back
+		JsonNode api = getJson(admin + "/workflows/smart-bond/steps/subscribe/api").get("api");
+		assertThat(api.get("params")).hasSize(3);
 		String apiXml = """
 				<wf:api method="POST" url="/api/demo/onboarding/{target}/investors/{caller}/subscription-requests">
 				  <wf:param type="uint256" name="notional" required="true"/>
 				  <wf:param type="string" name="taxId" description="Tax identification number" required="true"/>
 				</wf:api>""";
-		JsonNode updated = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+		JsonNode updated = json.readTree(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 				.put(admin + "/workflows/smart-bond/steps/subscribe/api").contentType(MediaType.APPLICATION_JSON)
 				.content(json.writeValueAsString(Map.of("apiXml", apiXml))))
-				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString().transform(this::readTree);
-		assertThat(updated.at("/transaction/hash").asString()).startsWith("0x");
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+		assertThat(updated.get("version").asInt()).isEqualTo(2);
+		JsonNode reloaded = getJson(admin + "/workflows/smart-bond/steps/subscribe/api").get("api");
+		assertThat(reloaded.at("/params/1/name").asString()).isEqualTo("taxId");
+		assertThat(reloaded.at("/params/1/required").asBoolean()).isTrue();
 
-		// read back from the chain: definition, history, rendered XML
-		JsonNode published = getJson(admin + "/workflows/smart-bond");
-		List<String> changes = new ArrayList<>();
-		published.get("history").forEach(h -> changes.add(h.get("function").asString()));
-		assertThat(changes).containsExactly("defineWorkflow", "setStepApi");
-		JsonNode subscribeApi = null;
-		for (JsonNode st : published.get("steps")) {
-			if (st.get("id").asString().equals("subscribe")) {
-				subscribeApi = st.get("api");
-			}
-		}
-		assertThat(subscribeApi.get("params")).hasSize(2);
-		assertThat(subscribeApi.at("/params/1/name").asString()).isEqualTo("taxId");
-		assertThat(subscribeApi.at("/params/1/required").asBoolean()).isTrue();
-		String xml = published.get("xml").asString();
-		assertThat(xml).contains("taxId");
-
-		// edit the complete definition as XML and write it back
-		String edited = xml.replace("label=\"Cancel the issuance\"", "label=\"Cancel the issuance (admin)\"");
-		postJson(admin + "/workflows/smart-bond/validate", Map.of("xml", edited));
-		mvc.perform(post(admin + "/workflows/other/validate").contentType(MediaType.APPLICATION_JSON)
-				.content(json.writeValueAsString(Map.of("xml", edited)))).andExpect(status().isBadRequest());
-		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(admin + "/workflows/smart-bond")
-				.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("xml", edited))))
-				.andExpect(status().isOk());
-		JsonNode republished = getJson(admin + "/workflows/smart-bond");
-		assertThat(republished.get("history")).hasSize(3);
-		assertThat(republished.get("xml").asString()).contains("Cancel the issuance (admin)").contains("taxId");
-	}
-
-	private JsonNode readTree(String body) {
-		return json.readTree(body);
+		// complete workflow from an XML file
+		String xml = java.nio.file.Files.readString(java.nio.file.Path.of("workflows", "smart-bond-workflow.xml"))
+				.replace("label=\"Cancel the issuance\"", "label=\"Cancel the issuance (admin)\"");
+		postJson(admin + "/workflows/validate", Map.of("xml", xml));
+		mvc.perform(post(admin + "/workflows/validate").contentType(MediaType.APPLICATION_JSON)
+				.content(json.writeValueAsString(Map.of("xml", "<broken")))).andExpect(status().isBadRequest());
+		JsonNode published = json.readTree(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.put(admin + "/workflows").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("xml", xml))))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+		assertThat(published.get("version").asInt()).isEqualTo(3);
 	}
 
 	/** Reads the next step from the XML, fills its arguments from the suggested values and user input, sends it. */

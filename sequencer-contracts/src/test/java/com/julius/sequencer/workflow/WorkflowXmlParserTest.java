@@ -128,12 +128,10 @@ class WorkflowXmlParserTest {
 	}
 
 	@Test
-	void convertsThePublishedFormatBackToTheDefinition() throws Exception {
-		WorkflowDefinition original = smartBond();
-		var steps = original.steps().stream().map(s -> WorkflowPublisher.toContract(original, s)).toList();
-		var input = WorkflowPublisher.toWorkflowInput(original, steps);
-		WorkflowDefinition back = PublishedWorkflowReader.toDefinition(input, input.steps, "chain");
-		assertThat(withoutSource(back)).isEqualTo(withoutSource(original));
+	void convertsTheApiEndpointReadFromTheChainBackToTheDefinition() throws Exception {
+		var subscribe = smartBond().steps().stream().filter(s -> s.id().equals("subscribe")).findFirst().orElseThrow();
+		assertThat(OnChainDefinitions.api(WorkflowPublisher.toContract(subscribe.api()))).isEqualTo(subscribe.api());
+		assertThat(OnChainDefinitions.api(WorkflowPublisher.toContract((WorkflowDefinition.Api) null))).isNull();
 	}
 
 	@Test

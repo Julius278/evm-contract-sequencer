@@ -327,32 +327,27 @@ deployer.publisher().updateStepApi(sequencerAddress, "smart-bond", "subscribe", 
 await updateStepApi(sequencer, "smart-bond", "subscribe", loadWorkflow(file).steps.find((s) => s.id === "subscribe").api);
 ```
 
-**Reading what is published.** Every definition change (`defineWorkflow`, `addSteps`, `setStepApi`) emits
-`WorkflowDefinitionChanged(workflowKey, workflowId, call)` with its complete call data. Replaying these events
-gives the current definition and its history:
-- Java: `new PublishedWorkflowReader(web3j).read(sequencer, workflowId)` returns the definition and history,
-  and `WorkflowXmlWriter.write(definition)` turns the definition into workflow XML.
-- JavaScript: `loadPublishedWorkflow(sequencer, workflowId)` returns the definition in `WorkflowInput` format
-  and the history.
+**Reading what is published** works with view calls only (no event logs):
 
-The chain stays the only source; no copy of the XML has to be kept. The node must allow `eth_getLogs` for the
-sequencer (a view returning the complete definition would exceed the EIP-170 size limit).
+| View | Returns |
+|---|---|
+| `getStepApi(workflowId, stepId)` | the complete API endpoint of a step in the format `setStepApi` takes (parameters with source, `arg`, constant, reference, required). Load, edit, write back. |
+| `describeWorkflow(workflowId)` | states, roles and step ids (`describe(target)` does the same for a bound product) |
+| `workflowVersion(workflowId)` | number of definition changes and the block of the last change |
+| `evaluate(product, caller)` | the steps offered in the product's current state |
+
+In Java, `OnChainDefinitions.api(sequencer.getStepApi(id, step).send())` turns the result into the
+`WorkflowDefinition.Api` model. Complete workflows are published from their XML files; the sequencer does not
+offer a view that returns a complete definition, because it would exceed the EIP-170 size limit.
 
 **Admin UI.** `sequencer-demo` contains `admin.html`:
-- **Versions:** load a workflow from the chain and step through its versions, one per change, with block and
-  transaction.
-- **Changes:** what changed compared to the previous version: steps, labels, transitions, roles, guards,
-  transaction parameters, API endpoint and its parameters including the *required* flag.
-- **Lifecycle diagram:** states as boxes, steps as transitions; optional steps dashed, changed steps highlighted.
-  Clicking a step shows its roles, guards, parameters and API endpoint.
-- **Editing (latest version only):**
-  - the API endpoint of a step in a form (parameters with source and *required* flag), saved with `setStepApi`;
-  - the complete definition as XML: validate, then write back with `defineWorkflow`.
-  Older versions are shown read-only, including their XML.
+- **Workflow:** version, block of the last change, states; with a product address, its current state and the
+  steps offered there are highlighted.
+- **Steps:** select a step to load its API endpoint from the chain (`getStepApi`) and edit it in a form
+  (parameters with source and *required* flag); saving sends one `setStepApi` transaction.
+- **Complete workflow:** load or paste a workflow XML file, validate it and publish it (`defineWorkflow`).
 
-| Version 2: `setStepApi` added the required parameter `taxId` | Version 3: republished with an additional guard and a new label |
-|---|---|
-| ![Admin UI, version 2](images/admin-ui-version-2-step-api.png) | ![Admin UI, version 3](images/admin-ui-version-3-definition.png) |
+![Admin UI](images/admin-ui.png)
 
 In the demo, the backend signs with the development key of the sequencer owner. In a real application the
 owner signs in its own wallet, ideally a multisig or a timelock, and the backend never holds the key.

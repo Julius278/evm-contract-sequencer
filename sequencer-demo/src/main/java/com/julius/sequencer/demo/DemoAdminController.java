@@ -28,15 +28,15 @@ import org.web3j.tx.gas.StaticGasProvider;
 
 import com.julius.sequencer.contracts.ContractSequencer;
 import com.julius.sequencer.web.SequencerApiExceptionHandler;
-import com.julius.sequencer.workflow.PublishedWorkflowReader;
+import com.julius.sequencer.workflow.OnChainDefinitions;
 import com.julius.sequencer.workflow.WorkflowDefinition;
 import com.julius.sequencer.workflow.WorkflowPublisher;
 import com.julius.sequencer.workflow.WorkflowXmlParser;
-import com.julius.sequencer.workflow.WorkflowXmlWriter;
 
 /**
- * Admin endpoints of the demo (admin.html): read the published definition of a workflow from the chain, edit
- * it as XML and write it back (defineWorkflow), or replace the API endpoint of a single step (setStepApi).
+ * Admin endpoints of the demo (admin.html). Everything is read with view calls on the sequencer (no event logs):
+ * the workflow description and version, the API endpoint of a step, the current state of a product. Changes:
+ * replace the API endpoint of one step (setStepApi) or publish a complete workflow XML (defineWorkflow).
  * Transactions are signed with the first demo account, which owns the demo sequencer. In a real application
  * the owner (e.g. a multisig) signs; this backend would never hold the key.
  */
@@ -49,18 +49,15 @@ public class DemoAdminController {
 
 	private final Web3j web3j;
 	private final DemoProperties properties;
-	private final PublishedWorkflowReader reader;
 
 	public DemoAdminController(Web3j web3j, DemoProperties properties) {
 		this.web3j = web3j;
 		this.properties = properties;
-		this.reader = new PublishedWorkflowReader(web3j);
 	}
 
 	@GetMapping("/workflows")
 	public List<String> workflows(@PathVariable String sequencer) throws Exception {
-		ContractSequencer contract = ContractSequencer.load(sequencer, web3j, new ReadonlyTransactionManager(web3j, ZERO),
-				new StaticGasProvider(properties.gasPrice(), properties.gasLimit()));
+		ContractSequencer contract = reader(sequencer);
 		List<String> ids = new ArrayList<>();
 		long count = contract.workflowCount().send().longValue();
 		for (long i = 0; i < count; i++) {
@@ -69,46 +66,50 @@ public class DemoAdminController {
 		return ids;
 	}
 
-	/** Published definition (as XML and as steps with their API endpoints) and the history of changes. */
+	/** Workflow description (states, roles, step ids) and version (number of changes, block of the last change). */
 	@GetMapping("/workflows/{id}")
 	public Map<String, Object> workflow(@PathVariable String sequencer, @PathVariable String id) throws Exception {
-		PublishedWorkflowReader.Published published = reader.read(sequencer, id);
-		Map<String, Object> result = new LinkedHashMap<>();
-		result.put("id", id);
-		result.put("xml", WorkflowXmlWriter.write(published.workflow()));
-		result.put("steps", published.workflow().steps().stream().map(DemoAdminController::step).toList());
-		result.put("history", published.history());
-		List<Map<String, Object>> versions = new ArrayList<>();
-		for (int i = 0; i < published.versions().size(); i++) {
-			Map<String, Object> version = new LinkedHashMap<>();
-			version.put("change", published.history().get(i));
-			version.put("definition", definition(published.versions().get(i)));
-			version.put("xml", WorkflowXmlWriter.write(published.versions().get(i)));
-			versions.add(version);
+		ContractSequencer contract = reader(sequencer);
+		var d = contract.describeWorkflow(id).send();
+		var version = contract.workflowVersion(id).send();
+		List<Map<String, Object>> states = new ArrayList<>();
+		for (int i = 0; i < d.component4().size(); i++) {
+			states.add(Map.of("index", i, "name", d.component4().get(i), "final", d.component5().testBit(i)));
 		}
-		result.put("versions", versions);
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("id", d.component1());
+		result.put("name", d.component2());
+		result.put("stateCall", d.component3());
+		result.put("states", states);
+		result.put("roles", d.component6());
+		result.put("steps", d.component7());
+		result.put("version", version.component1());
+		result.put("changedAtBlock", version.component2());
 		return result;
 	}
 
-	public record XmlRequest(String xml) {
-	}
-
-	@PostMapping("/workflows/{id}/validate")
-	public Map<String, Object> validate(@PathVariable String id, @RequestBody XmlRequest request) {
-		WorkflowDefinition wf = parse(id, request.xml());
-		return Map.of("valid", true, "id", wf.id(), "states", wf.states().size(), "roles", wf.roles().size(), "steps", wf.steps().size());
-	}
-
-	/** Writes the edited definition back (defineWorkflow, gas-aware, usually one transaction). */
-	@PutMapping("/workflows/{id}")
-	public Map<String, Object> publish(@PathVariable String sequencer, @PathVariable String id, @RequestBody XmlRequest request)
-			throws Exception {
-		WorkflowPublisher.Result result = publisher().publish(sequencer, parse(id, request.xml()));
-		List<Map<String, Object>> transactions = new ArrayList<>();
-		for (int i = 0; i < result.receipts().size(); i++) {
-			transactions.add(transaction(result.receipts().get(i), result.stepsPerTransaction().get(i)));
+	/** The current state of a product and the steps offered there (with label and target state). */
+	@GetMapping("/products/{product}")
+	public Map<String, Object> product(@PathVariable String sequencer, @PathVariable String product) throws Exception {
+		ContractSequencer.SequencerResult r = reader(sequencer).evaluate(product, ZERO).send();
+		List<Map<String, Object>> steps = new ArrayList<>();
+		for (ContractSequencer.StepResult s : r.steps) {
+			steps.add(Map.of("id", s.id, "label", s.label, "to", s.toStateName, "optional", s.optional, "hasApi", !s.api.method.isEmpty()));
 		}
-		return Map.of("workflow", id, "transactions", transactions);
+		return Map.of("product", product, "workflow", r.workflowId, "state", r.stateName, "steps", steps);
+	}
+
+	/** The complete API endpoint of a step, read with getStepApi (null if the step has none). */
+	@GetMapping("/workflows/{id}/steps/{stepId}/api")
+	public Map<String, Object> stepApi(@PathVariable String sequencer, @PathVariable String id, @PathVariable String stepId)
+			throws Exception {
+		WorkflowDefinition.Api api = OnChainDefinitions.api(reader(sequencer).getStepApi(id, stepId).send());
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("workflow", id);
+		result.put("step", stepId);
+		result.put("api", api == null ? null : Map.of("method", api.method(), "url", api.url(), "description", api.description(),
+				"params", api.params().stream().map(DemoAdminController::param).toList()));
+		return result;
 	}
 
 	/** @param apiXml a {@code <wf:api>} element; null or empty removes the step's API endpoint */
@@ -122,7 +123,30 @@ public class DemoAdminController {
 		WorkflowDefinition.Api api = request.apiXml() == null || request.apiXml().isBlank() ? null
 				: WorkflowXmlParser.parseApi(request.apiXml(), stepId);
 		TransactionReceipt receipt = publisher().updateStepApi(sequencer, id, stepId, api);
-		return Map.of("workflow", id, "step", stepId, "transaction", transaction(receipt, 1));
+		return Map.of("workflow", id, "step", stepId, "transaction", transaction(receipt, 1),
+				"version", reader(sequencer).workflowVersion(id).send().component1());
+	}
+
+	public record XmlRequest(String xml) {
+	}
+
+	@PostMapping("/workflows/validate")
+	public Map<String, Object> validate(@RequestBody XmlRequest request) {
+		WorkflowDefinition wf = parse(request.xml());
+		return Map.of("valid", true, "id", wf.id(), "states", wf.states().size(), "roles", wf.roles().size(), "steps", wf.steps().size());
+	}
+
+	/** Publishes a complete workflow XML (defineWorkflow, gas-aware, usually one transaction); replaces a workflow with the same id. */
+	@PutMapping("/workflows")
+	public Map<String, Object> publish(@PathVariable String sequencer, @RequestBody XmlRequest request) throws Exception {
+		WorkflowDefinition wf = parse(request.xml());
+		WorkflowPublisher.Result result = publisher().publish(sequencer, wf);
+		List<Map<String, Object>> transactions = new ArrayList<>();
+		for (int i = 0; i < result.receipts().size(); i++) {
+			transactions.add(transaction(result.receipts().get(i), result.stepsPerTransaction().get(i)));
+		}
+		return Map.of("workflow", wf.id(), "transactions", transactions,
+				"version", reader(sequencer).workflowVersion(wf.id()).send().component1());
 	}
 
 	@ExceptionHandler(IllegalArgumentException.class)
@@ -135,60 +159,26 @@ public class DemoAdminController {
 		return SequencerApiExceptionHandler.error(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
 	}
 
+	private ContractSequencer reader(String sequencer) {
+		return ContractSequencer.load(sequencer, web3j, new ReadonlyTransactionManager(web3j, ZERO),
+				new StaticGasProvider(properties.gasPrice(), properties.gasLimit()));
+	}
+
 	private WorkflowPublisher publisher() {
 		Credentials owner = Credentials.create(properties.accounts().get(0).privateKey());
 		return new WorkflowPublisher(web3j, new RawTransactionManager(web3j, owner, properties.chainId()),
 				new StaticGasProvider(properties.gasPrice(), properties.gasLimit()));
 	}
 
-	private static WorkflowDefinition parse(String id, String xml) {
+	private static WorkflowDefinition parse(String xml) {
 		if (xml == null || xml.isBlank()) {
 			throw new IllegalArgumentException("No XML given");
 		}
-		WorkflowDefinition wf = WorkflowXmlParser.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), "admin");
-		if (!wf.id().equals(id)) {
-			throw new IllegalArgumentException("The XML defines workflow '" + wf.id() + "', not '" + id + "'");
-		}
-		return wf;
+		return WorkflowXmlParser.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), "admin");
 	}
 
 	private static Map<String, Object> transaction(TransactionReceipt receipt, int steps) {
 		return Map.of("hash", receipt.getTransactionHash(), "gasUsed", receipt.getGasUsed().toString(), "steps", steps);
-	}
-
-	/** Definition for the visualisation: states, roles, steps with guards, parameters and API endpoint. */
-	private static Map<String, Object> definition(WorkflowDefinition wf) {
-		Map<String, Object> d = new LinkedHashMap<>();
-		d.put("id", wf.id());
-		d.put("name", wf.name());
-		d.put("stateCall", wf.stateCall());
-		d.put("states", wf.states().stream().map(st -> Map.of("index", st.index(), "name", st.name(), "final", st.finalState())).toList());
-		d.put("roles", wf.roles().stream().map(r -> Map.of("name", r.name(), "condition", WorkflowXmlWriter.describe(r.condition()),
-				"description", r.condition().description())).toList());
-		d.put("steps", wf.steps().stream().map(DemoAdminController::step).toList());
-		return d;
-	}
-
-	private static Map<String, Object> step(WorkflowDefinition.Step s) {
-		Map<String, Object> step = new LinkedHashMap<>();
-		step.put("id", s.id());
-		step.put("label", s.label());
-		step.put("from", s.from());
-		step.put("to", s.to());
-		step.put("roles", s.roles());
-		step.put("optional", s.optional());
-		step.put("transact", s.transact());
-		step.put("params", s.params().stream().map(DemoAdminController::param).toList());
-		step.put("guards", s.guards().stream().map(g -> Map.of("condition", WorkflowXmlWriter.describe(g), "description", g.description())).toList());
-		if (s.api() != null) {
-			Map<String, Object> api = new LinkedHashMap<>();
-			api.put("method", s.api().method());
-			api.put("url", s.api().url());
-			api.put("description", s.api().description());
-			api.put("params", s.api().params().stream().map(DemoAdminController::param).toList());
-			step.put("api", api);
-		}
-		return step;
 	}
 
 	private static Map<String, Object> param(WorkflowDefinition.Param p) {

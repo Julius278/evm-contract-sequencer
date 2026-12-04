@@ -8,169 +8,135 @@
   :root {
     --bg: #f6f7f9; --panel: #ffffff; --text: #1c2230; --muted: #5d6677; --border: #dde1e8;
     --accent: #2f5bd3; --accent-soft: #e7edfc; --ok: #1d7a46; --ok-soft: #e3f4ea;
-    --bad: #b3261e; --bad-soft: #fbe9e7; --warn: #8a5a00; --warn-soft: #fff4dc;
+    --bad: #b3261e; --bad-soft: #fbe9e7;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #12151b; --panel: #1b2029; --text: #e6e9ef; --muted: #9aa3b2; --border: #2c3340;
       --accent: #7ea2ff; --accent-soft: #1f2a45; --ok: #6fd39b; --ok-soft: #173326;
-      --bad: #ff8a80; --bad-soft: #3a1d1b; --warn: #f3c26b; --warn-soft: #3a2e14;
+      --bad: #ff8a80; --bad-soft: #3a1d1b;
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+  main { max-width: 1120px; margin: 0 auto; padding: 20px 16px 60px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
   h2 { font-size: 16px; margin: 0 0 10px; }
-  h3 { font-size: 14px; margin: 14px 0 6px; }
   .sub { color: var(--muted); margin: 0 0 14px; }
   .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   label { color: var(--muted); font-size: 13px; }
   input, select, button, textarea { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; }
   input.addr { flex: 1 1 360px; font-family: var(--mono); font-size: 13px; }
-  textarea { width: 100%; min-height: 320px; font-family: var(--mono); font-size: 12.5px; }
+  textarea { width: 100%; min-height: 220px; font-family: var(--mono); font-size: 12.5px; }
   button { cursor: pointer; background: var(--accent); border-color: var(--accent); color: #fff; }
   button.secondary { background: var(--panel); color: var(--accent); }
   button.danger { background: var(--panel); color: var(--bad); border-color: var(--bad); }
-  button:disabled { opacity: .45; cursor: not-allowed; }
   code, .mono { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
   th { color: var(--muted); font-weight: 600; }
   tr.selectable { cursor: pointer; }
-  tr.selectable:hover td { background: var(--accent-soft); }
-  tr.selected td { background: var(--accent-soft); }
+  tr.selectable:hover td, tr.selected td { background: var(--accent-soft); }
   .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
   .b-ok { background: var(--ok-soft); color: var(--ok); }
-  .b-warn { background: var(--warn-soft); color: var(--warn); }
-  .b-bad { background: var(--bad-soft); color: var(--bad); }
   .msg { font-size: 13px; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.error { color: var(--bad); } .msg.ok { color: var(--ok); }
   .hidden { display: none !important; }
   .empty { color: var(--muted); font-style: italic; }
-  .layout { display: grid; grid-template-columns: 280px 1fr; gap: 14px; align-items: start; }
-  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
-  .versions { list-style: none; margin: 0; padding: 0; font-size: 13px; }
-  .versions li { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; cursor: pointer; }
-  .versions li.current { border: 2px solid var(--accent); background: var(--accent-soft); }
-  .versions .meta { color: var(--muted); font-size: 12px; }
-  .stepper { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-  .diff { margin: 0; padding-left: 18px; font-size: 13px; }
-  .diff li { margin: 2px 0; }
-  .diff .add { color: var(--ok); } .diff .del { color: var(--bad); } .diff .chg { color: var(--warn); }
-  svg { width: 100%; height: auto; display: block; }
-  svg .state rect { fill: var(--panel); stroke: var(--text); stroke-width: 1.4; }
-  svg .state.final rect { stroke-dasharray: 5 4; }
-  svg .state text { fill: var(--text); font-size: 17px; font-weight: 600; }
-  svg .loop text { fill: var(--muted); font-size: 15px; }
-  svg .edge path { fill: none; stroke: var(--muted); stroke-width: 1.4; }
-  svg .edge text { fill: var(--muted); font-size: 15px; }
-  svg .edge.optional path { stroke-dasharray: 4 3; }
-  svg .edge.sel path { stroke: var(--accent); stroke-width: 2.4; }
-  svg .edge.sel text, svg .loop.sel text { fill: var(--accent); font-weight: 700; }
-  svg .edge.changed path { stroke: var(--warn); }
-  svg .edge.changed text, svg .loop.changed text { fill: var(--warn); }
-  svg .clickable { cursor: pointer; }
-  .detail { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-top: 10px; }
   .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; font-size: 13px; }
   .kv dt { color: var(--muted); } .kv dd { margin: 0; }
+  .timeline { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+  .state { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+  .state.final { border-style: dashed; }
+  .state.current { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .editor { margin-top: 12px; padding: 12px; border: 2px solid var(--accent); border-radius: 8px; background: var(--accent-soft); }
   .editor .grid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; }
   .editor .grid input, .editor .grid select { width: 100%; }
   .params td input, .params td select { width: 100%; font-size: 12.5px; padding: 4px 6px; }
   .params td.narrow { width: 1%; white-space: nowrap; }
+  .params td select[data-f="source"] { min-width: 112px; }
+  @media (max-width: 760px) { .params { display: block; overflow-x: auto; } }
 </style>
 </head>
 <body>
 <main>
   <h1>Sequencer Admin</h1>
-  <p class="sub">Workflow definitions of a ContractSequencer, read from the chain (change events). Step through the versions,
-    see what changed, and edit the latest version. Changes are signed by the sequencer owner (here: the demo operator account).
+  <p class="sub">Read with view calls on the sequencer, changed by the sequencer owner (here: the demo operator account).
     <a href="index.html">Steps view</a></p>
 
   <section class="panel">
+    <h2>Sequencer and workflow</h2>
     <div class="row">
       <input class="addr" id="sequencer" placeholder="Sequencer address 0x…" aria-label="Sequencer address">
-      <button class="secondary" id="listBtn">List workflows</button>
       <select id="workflow" aria-label="Workflow"></select>
       <button id="loadBtn">Load</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label for="product">Product (optional)</label>
+      <input class="addr" id="product" placeholder="Product address 0x… – highlights its current state and steps" aria-label="Product address">
+      <select id="products" class="hidden" aria-label="Demo products"></select>
     </div>
     <div class="msg" id="loadMsg"></div>
   </section>
 
-  <div class="layout hidden" id="content">
-    <aside class="panel">
-      <h2>Versions</h2>
-      <ul class="versions" id="versions"></ul>
-    </aside>
-
-    <div>
-      <section class="panel">
-        <div class="stepper">
-          <button class="secondary" id="prevBtn" aria-label="Previous version">◀</button>
-          <div id="versionTitle" style="text-align:center"></div>
-          <button class="secondary" id="nextBtn" aria-label="Next version">▶</button>
-        </div>
-        <h3>Changes compared to the previous version</h3>
-        <ul class="diff" id="diff"></ul>
-      </section>
-
-      <section class="panel">
-        <h2 id="diagramTitle">Lifecycle</h2>
-        <p class="sub">States and steps (transitions). Dashed boxes: final states, dashed arrows: optional steps,
-          orange: changed in this version. Click a step for details.</p>
-        <div id="diagram"></div>
-        <div id="detail"></div>
-      </section>
-
-      <section class="panel">
-        <h2>Steps</h2>
-        <table>
-          <thead><tr><th>Step</th><th>State</th><th>Roles</th><th>Guards</th><th>API endpoint</th></tr></thead>
-          <tbody id="steps"></tbody>
-        </table>
-        <div class="editor hidden" id="apiEditor">
-          <h2 id="apiEditorTitle">API endpoint</h2>
-          <div class="grid">
-            <label for="apiMethod">Method</label>
-            <select id="apiMethod"><option>POST</option><option>GET</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
-            <label for="apiUrl">URL</label>
-            <input id="apiUrl" class="mono" placeholder="/api/…/{target}/…/{caller}">
-            <label for="apiDescription">Description</label>
-            <input id="apiDescription">
-          </div>
-          <p class="sub" style="margin:10px 0 6px">Parameters (placeholders in the URL: <code>{target}</code>, <code>{caller}</code>, <code>{parameterName}</code>)</p>
-          <table class="params">
-            <thead><tr><th>Name</th><th>Type</th><th>Description</th><th>Required</th><th>Source</th><th>evmstate:call</th><th>arg</th><th>Value</th><th></th></tr></thead>
-            <tbody id="apiParams"></tbody>
-          </table>
-          <div class="row" style="margin-top:10px">
-            <button class="secondary" id="addParamBtn">Add parameter</button>
-            <span style="flex:1"></span>
-            <button class="danger" id="removeApiBtn">Remove API endpoint</button>
-            <button class="secondary" id="cancelApiBtn">Cancel</button>
-            <button id="saveApiBtn">Save (setStepApi)</button>
-          </div>
-          <div class="msg" id="apiMsg"></div>
-        </div>
-      </section>
-
-      <section class="panel" id="xmlPanel">
-        <h2>Complete definition (XML)</h2>
-        <p class="sub">XML of the selected version (read-only for older versions). Editing and publishing (<code>defineWorkflow</code>) only on the latest version.</p>
-        <textarea id="xml" spellcheck="false" aria-label="Workflow XML"></textarea>
-        <div class="row" style="margin-top:8px">
-          <button class="secondary" id="validateBtn">Validate</button>
-          <button class="secondary" id="resetBtn">Reset to published</button>
-          <span style="flex:1"></span>
-          <button id="publishBtn">Publish (defineWorkflow)</button>
-        </div>
-        <div class="msg" id="xmlMsg"></div>
-      </section>
+  <section class="panel hidden" id="workflowPanel">
+    <div class="row" style="justify-content:space-between">
+      <h2 id="workflowTitle" style="margin:0">Workflow</h2>
+      <span id="version" class="badge"></span>
     </div>
-  </div>
+    <div class="timeline" id="timeline"></div>
+    <dl class="kv" id="workflowInfo" style="margin-top:8px"></dl>
+  </section>
+
+  <section class="panel hidden" id="stepsPanel">
+    <h2>Steps</h2>
+    <p class="sub">Select a step to load its API endpoint from the chain (<code>getStepApi</code>), edit it and write it back with one
+      transaction (<code>setStepApi</code>), e.g. when the backend endpoint gets an additional required parameter.</p>
+    <table>
+      <thead><tr><th>Step</th><th>In the product's current state</th><th>API endpoint</th></tr></thead>
+      <tbody id="steps"></tbody>
+    </table>
+    <div class="editor hidden" id="apiEditor">
+      <h2 id="apiEditorTitle">API endpoint</h2>
+      <div class="grid">
+        <label for="apiMethod">Method</label>
+        <select id="apiMethod"><option>POST</option><option>GET</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
+        <label for="apiUrl">URL</label>
+        <input id="apiUrl" class="mono" placeholder="/api/…/{target}/…/{caller}">
+        <label for="apiDescription">Description</label>
+        <input id="apiDescription">
+      </div>
+      <p class="sub" style="margin:10px 0 6px">Parameters (placeholders in the URL: <code>{target}</code>, <code>{caller}</code>, <code>{parameterName}</code>)</p>
+      <table class="params">
+        <thead><tr><th>Name</th><th>Type</th><th>Description</th><th>Required</th><th>Source</th><th>evmstate:call</th><th>arg</th><th>Value</th><th></th></tr></thead>
+        <tbody id="apiParams"></tbody>
+      </table>
+      <div class="row" style="margin-top:10px">
+        <button class="secondary" id="addParamBtn">Add parameter</button>
+        <span style="flex:1"></span>
+        <button class="danger" id="removeApiBtn">Remove API endpoint</button>
+        <button class="secondary" id="cancelApiBtn">Cancel</button>
+        <button id="saveApiBtn">Save (setStepApi)</button>
+      </div>
+      <div class="msg" id="apiMsg"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Publish a complete workflow (XML)</h2>
+    <p class="sub">States, roles, steps, transaction parameters, guards and API endpoints from a workflow XML file
+      (<code>defineWorkflow</code>, gas-aware, usually one transaction). A workflow with the same id is replaced.</p>
+    <div class="row" style="margin-bottom:8px"><input type="file" id="xmlFile" accept=".xml" aria-label="Workflow XML file"></div>
+    <textarea id="xml" spellcheck="false" placeholder="<wf:workflow …>" aria-label="Workflow XML"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="secondary" id="validateBtn">Validate</button>
+      <span style="flex:1"></span>
+      <button id="publishBtn">Publish (defineWorkflow)</button>
+    </div>
+    <div class="msg" id="xmlMsg"></div>
+  </section>
 </main>
 
 <script>
@@ -178,10 +144,9 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const msg = (el, text, kind) => { el.textContent = text || ""; el.className = "msg" + (kind ? " " + kind : ""); };
-  const st = { data: null, version: 0, selected: null, editing: null };
+  const st = { workflow: null, product: null, apis: {}, selected: null };
   const base = () => `/api/demo/admin/sequencers/${$("sequencer").value.trim()}`;
-  const latest = () => st.version === st.data.versions.length - 1;
-  const def = (i = st.version) => st.data.versions[i].definition;
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 
   async function json(path, options = {}) {
     const res = await fetch(path, { headers: { "Accept": "application/json", "Content-Type": "application/json" }, ...options });
@@ -190,200 +155,87 @@
     return body;
   }
 
-  /* ---------- loading ---------- */
   async function init() {
     try {
       const deployment = await json("/api/demo/deployment");
       $("sequencer").value = deployment.sequencer;
+      if (deployment.targets) {
+        $("products").innerHTML = `<option value="">demo products…</option>` + deployment.targets.map((t) => `<option value="${t.address}">${esc(t.name)}</option>`).join("");
+        $("products").classList.remove("hidden");
+      }
+      $("product").value = store.get("adminProduct") || "";
       await list();
       await load();
     } catch (e) { msg($("loadMsg"), e.message, "error"); }
   }
+
   async function list() {
     const ids = await json(`${base()}/workflows`);
     $("workflow").innerHTML = ids.map((id) => `<option>${esc(id)}</option>`).join("");
-    let saved = null;
-    try { saved = localStorage.getItem("adminWorkflow"); } catch { /* ignore */ }
+    const saved = store.get("adminWorkflow");
     if (saved && ids.includes(saved)) $("workflow").value = saved;
   }
-  async function load(keepMessage) {
-    try { localStorage.setItem("adminWorkflow", $("workflow").value); } catch { /* ignore */ }
+
+  async function load() {
+    store.set("adminWorkflow", $("workflow").value);
+    store.set("adminProduct", $("product").value.trim());
     try {
-      st.data = await json(`${base()}/workflows/${encodeURIComponent($("workflow").value)}`);
-      $("content").classList.remove("hidden");
-      $("apiEditor").classList.add("hidden");
-      select(st.data.versions.length - 1);
-      if (!keepMessage) msg($("loadMsg"), `workflow "${st.data.id}": ${st.data.versions.length} versions`, "ok");
+      st.workflow = await json(`${base()}/workflows/${encodeURIComponent($("workflow").value)}`);
+      st.product = null;
+      let warning = "";
+      if ($("product").value.trim()) {
+        const product = await json(`${base()}/products/${$("product").value.trim()}`);
+        if (product.workflow === st.workflow.id) st.product = product;
+        else warning = `the product follows workflow "${product.workflow}", not "${st.workflow.id}"`;
+      }
+      // API endpoints of all steps (one view call each), to show them in the list
+      st.apis = {};
+      await Promise.all(st.workflow.steps.map(async (id) => {
+        st.apis[id] = (await json(`${base()}/workflows/${encodeURIComponent(st.workflow.id)}/steps/${encodeURIComponent(id)}/api`)).api;
+      }));
+      render();
+      msg($("loadMsg"), warning, warning ? "error" : "");
     } catch (e) { msg($("loadMsg"), e.message, "error"); }
   }
 
-  /* ---------- versions ---------- */
-  function select(index) {
-    st.version = Math.max(0, Math.min(index, st.data.versions.length - 1));
-    const v = st.data.versions[st.version];
-    $("versions").innerHTML = st.data.versions.map((x, i) => `<li data-v="${i}" class="${i === st.version ? "current" : ""}">
-      <strong>Version ${i + 1}</strong> ${i === st.data.versions.length - 1 ? '<span class="badge b-ok">current</span>' : ""}<br>
-      <span class="badge">${esc(x.change.function)}</span> ${esc(x.change.detail)}<br>
-      <span class="meta">block ${esc(x.change.blockNumber)} · ${esc(String(x.change.transactionHash).slice(0, 14))}…</span></li>`).join("");
-    document.querySelectorAll("[data-v]").forEach((li) => { li.onclick = () => select(Number(li.dataset.v)); });
-    $("versionTitle").innerHTML = `<strong>Version ${st.version + 1} of ${st.data.versions.length}</strong> · ${esc(v.change.function)}
-      <br><span class="meta mono" style="color:var(--muted)">block ${esc(v.change.blockNumber)} · tx ${esc(v.change.transactionHash)}</span>`;
-    $("prevBtn").disabled = st.version === 0;
-    $("nextBtn").disabled = latest();
-    const changes = st.version === 0 ? null : diff(def(st.version - 1), def());
-    $("diff").innerHTML = changes === null ? "<li>first published version</li>"
-      : changes.length ? changes.map((c) => `<li class="${c.kind}">${c.text}</li>`).join("") : "<li class=\"empty\">no differences</li>";
-    st.changedSteps = new Set(changes ? changes.filter((c) => c.step).map((c) => c.step) : []);
-    if (!def().steps.some((s) => s.id === st.selected)) st.selected = null;
-    renderDiagram();
-    renderSteps();
-    renderDetail();
-    $("xml").value = latest() ? st.data.xml : v.xml;
-    $("xml").readOnly = !latest();
-    ["validateBtn", "resetBtn", "publishBtn"].forEach((id) => { $(id).disabled = !latest(); });
+  function render() {
+    const w = st.workflow, p = st.product;
+    ["workflowPanel", "stepsPanel"].forEach((id) => $(id).classList.remove("hidden"));
+    $("workflowTitle").textContent = `${w.name} (${w.id})`;
+    $("version").textContent = `version ${w.version} · changed in block ${w.changedAtBlock}`;
+    $("timeline").innerHTML = w.states.map((s) => `<span class="state ${s.final ? "final" : ""} ${p && p.state === s.name ? "current" : ""}">${esc(s.name)}</span>`).join("");
+    $("workflowInfo").innerHTML = `<dt>State view</dt><dd><code>${esc(w.stateCall)}</code></dd>
+      <dt>Roles</dt><dd>${esc(w.roles.join(", ") || "–")}</dd>
+      <dt>Product</dt><dd>${p ? `<code>${esc(p.product)}</code> is in <strong>${esc(p.state)}</strong>` : '<span class="empty">none selected</span>'}</dd>`;
+    const offered = Object.fromEntries((p ? p.steps : []).map((s) => [s.id, s]));
+    const ids = [...w.steps].sort((a, b) => (offered[b] ? 1 : 0) - (offered[a] ? 1 : 0));
+    $("steps").innerHTML = ids.map((id) => {
+      const o = offered[id], api = st.apis[id];
+      return `<tr class="selectable ${id === st.selected ? "selected" : ""}" data-step="${esc(id)}">
+        <td><code>${esc(id)}</code>${o ? `<br>${esc(o.label)}` : ""}</td>
+        <td>${o ? `<span class="badge b-ok">offered now</span> → ${esc(o.to)} ${o.optional ? '<span class="badge">optional</span>' : ""}` : '<span class="empty">–</span>'}</td>
+        <td>${api ? `<span class="badge">${esc(api.method)}</span> <code>${esc(api.url)}</code><br>${api.params.map((x) => esc(x.name) + (x.required ? "*" : "")).join(", ")}` : '<span class="empty">none</span>'}</td>
+      </tr>`;
+    }).join("");
+    document.querySelectorAll("[data-step]").forEach((r) => { r.onclick = () => openEditor(r.dataset.step); });
   }
 
-  /* ---------- diff between two definitions ---------- */
-  function diff(a, b) {
-    const out = [];
-    const add = (kind, text, step) => out.push({ kind, text, step });
-    const byId = (list) => Object.fromEntries(list.map((x) => [x.id || x.name, x]));
-    const paramText = (p) => `${p.name}${p.required ? "*" : ""} (${p.type}${p.source !== "input" ? ", " + p.source : ""})`;
-    if (a.name !== b.name) add("chg", `name: "${esc(a.name)}" → "${esc(b.name)}"`);
-    const sa = a.states.map((s) => s.name + (s.final ? "*" : "")).join(", "), sb = b.states.map((s) => s.name + (s.final ? "*" : "")).join(", ");
-    if (sa !== sb) add("chg", `states: ${esc(sa)} → ${esc(sb)}`);
-    const ra = byId(a.roles), rb = byId(b.roles);
-    for (const n of Object.keys(rb)) if (!ra[n]) add("add", `role added: <code>${esc(n)}</code> (${esc(rb[n].condition)})`);
-    for (const n of Object.keys(ra)) if (!rb[n]) add("del", `role removed: <code>${esc(n)}</code>`);
-    for (const n of Object.keys(rb)) if (ra[n] && ra[n].condition !== rb[n].condition) add("chg", `role <code>${esc(n)}</code>: ${esc(ra[n].condition)} → ${esc(rb[n].condition)}`);
-    const pa = byId(a.steps), pb = byId(b.steps);
-    for (const id of Object.keys(pb)) if (!pa[id]) add("add", `step added: <code>${esc(id)}</code> "${esc(pb[id].label)}"`, id);
-    for (const id of Object.keys(pa)) if (!pb[id]) add("del", `step removed: <code>${esc(id)}</code>`);
-    for (const id of Object.keys(pb)) {
-      const x = pa[id], y = pb[id];
-      if (!x) continue;
-      const s = `<code>${esc(id)}</code>`;
-      if (x.label !== y.label) add("chg", `${s} label: "${esc(x.label)}" → "${esc(y.label)}"`, id);
-      if (x.from.join() !== y.from.join() || x.to !== y.to) add("chg", `${s} transition: ${esc(x.from.join("/"))} → ${esc(x.to)} becomes ${esc(y.from.join("/"))} → ${esc(y.to)}`, id);
-      if (x.roles.join() !== y.roles.join()) add("chg", `${s} roles: ${esc(x.roles.join(", ") || "anybody")} → ${esc(y.roles.join(", ") || "anybody")}`, id);
-      if (x.optional !== y.optional) add("chg", `${s} ${y.optional ? "is now optional" : "is no longer optional"}`, id);
-      if (x.transact !== y.transact) add("chg", `${s} transaction: ${esc(x.transact)} → ${esc(y.transact)}`, id);
-      const ga = x.guards.map((g) => g.condition), gb = y.guards.map((g) => g.condition);
-      gb.filter((g) => !ga.includes(g)).forEach((g) => add("add", `${s} guard added: <code>${esc(g)}</code>`, id));
-      ga.filter((g) => !gb.includes(g)).forEach((g) => add("del", `${s} guard removed: <code>${esc(g)}</code>`, id));
-      if (x.params.map(paramText).join() !== y.params.map(paramText).join()) add("chg", `${s} transaction parameters changed`, id);
-      if (!x.api && y.api) add("add", `${s} API endpoint added: ${esc(y.api.method)} <code>${esc(y.api.url)}</code>`, id);
-      else if (x.api && !y.api) add("del", `${s} API endpoint removed`, id);
-      else if (x.api && y.api) {
-        if (x.api.method !== y.api.method || x.api.url !== y.api.url) add("chg", `${s} API: ${esc(x.api.method)} <code>${esc(x.api.url)}</code> → ${esc(y.api.method)} <code>${esc(y.api.url)}</code>`, id);
-        if (x.api.description !== y.api.description) add("chg", `${s} API description changed`, id);
-        const ap = byId(x.api.params), bp = byId(y.api.params);
-        for (const n of Object.keys(bp)) if (!ap[n]) add("add", `${s} API parameter added: <code>${esc(paramText(bp[n]))}</code>`, id);
-        for (const n of Object.keys(ap)) if (!bp[n]) add("del", `${s} API parameter removed: <code>${esc(n)}</code>`, id);
-        for (const n of Object.keys(bp)) if (ap[n] && paramText(ap[n]) !== paramText(bp[n])) add("chg", `${s} API parameter <code>${esc(paramText(ap[n]))}</code> → <code>${esc(paramText(bp[n]))}</code>`, id);
-      }
-    }
-    return out;
+  async function openEditor(stepId) {
+    st.selected = stepId;
+    render();
+    try {
+      const api = (await json(`${base()}/workflows/${encodeURIComponent(st.workflow.id)}/steps/${encodeURIComponent(stepId)}/api`)).api;
+      const a = api || { method: "POST", url: "", description: "", params: [] };
+      $("apiEditorTitle").textContent = `API endpoint of step "${stepId}" ${api ? "(loaded from the chain)" : "(new)"}`;
+      $("apiMethod").value = a.method; $("apiUrl").value = a.url; $("apiDescription").value = a.description;
+      $("apiParams").innerHTML = "";
+      a.params.forEach(addParamRow);
+      $("removeApiBtn").classList.toggle("hidden", !api);
+      $("apiEditor").classList.remove("hidden");
+      msg($("apiMsg"), "");
+    } catch (e) { msg($("loadMsg"), e.message, "error"); }
   }
 
-  /* ---------- lifecycle diagram (SVG) ---------- */
-  function renderDiagram() {
-    const d = def();
-    $("diagramTitle").textContent = `Lifecycle: ${d.name} (${d.stateCall})`;
-    const W = 1060, boxW = 136, boxH = 48, n = d.states.length, lane = 26;
-    const gap = (W - 40 - n * boxW) / Math.max(1, n - 1);
-    const x = (i) => 20 + i * (boxW + gap);
-    const loops = d.states.map(() => []);
-    const edges = [];
-    d.steps.forEach((s) => s.from.forEach((f) => {
-      const from = d.states.find((q) => q.name === f).index, to = d.states.find((q) => q.name === s.to).index;
-      if (from === to) loops[from].push(s); else edges.push({ s, from, to });
-    }));
-    const maxLoops = Math.max(0, ...loops.map((l) => l.length));
-    const forward = edges.filter((e) => e.to > e.from).sort((a, b) => (a.to - a.from) - (b.to - b.from));
-    const backward = edges.filter((e) => e.to < e.from).sort((a, b) => (a.from - a.to) - (b.from - b.to));
-    const topH = 36 + forward.length * lane, yBox = topH, yLoops = yBox + boxH + 20;
-    const bottomStart = yLoops + maxLoops * 20 + 10, H = bottomStart + 24 + backward.length * lane;
-    const cls = (s) => `${s.id === st.selected ? "sel" : ""} ${st.changedSteps.has(s.id) ? "changed" : ""}`;
-    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Lifecycle diagram"><defs>
-      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>`;
-    forward.forEach((e, k) => {
-      const x1 = x(e.from) + boxW * 0.62, x2 = x(e.to) + boxW * 0.38, y = topH - 16 - k * lane;
-      svg += `<g class="edge clickable ${e.s.optional ? "optional" : ""} ${cls(e.s)}" data-step="${esc(e.s.id)}" style="color:var(--muted)">
-        <path d="M${x1},${yBox} L${x1},${y} L${x2},${y} L${x2},${yBox - 2}" marker-end="url(#arrow)"/>
-        <text x="${(x1 + x2) / 2}" y="${y - 4}" text-anchor="middle">${esc(e.s.id)}</text></g>`;
-    });
-    backward.forEach((e, k) => {
-      const x1 = x(e.from) + boxW * 0.38, x2 = x(e.to) + boxW * 0.62, y = bottomStart + 16 + k * lane;
-      svg += `<g class="edge clickable ${e.s.optional ? "optional" : ""} ${cls(e.s)}" data-step="${esc(e.s.id)}" style="color:var(--muted)">
-        <path d="M${x1},${yBox + boxH} L${x1},${y} L${x2},${y} L${x2},${yBox + boxH + 2}" marker-end="url(#arrow)"/>
-        <text x="${(x1 + x2) / 2}" y="${y + 17}" text-anchor="middle">${esc(e.s.id)}</text></g>`;
-    });
-    d.states.forEach((q, i) => {
-      svg += `<g class="state ${q.final ? "final" : ""}"><rect x="${x(i)}" y="${yBox}" width="${boxW}" height="${boxH}" rx="8"/>
-        <text x="${x(i) + boxW / 2}" y="${yBox + boxH / 2 + 6}" text-anchor="middle">${esc(q.name)}</text></g>`;
-      loops[i].forEach((s, k) => {
-        svg += `<g class="loop clickable ${cls(s)}" data-step="${esc(s.id)}"><text x="${x(i) + boxW / 2}" y="${yLoops + k * 20}" text-anchor="middle">↻ ${esc(s.id)}</text></g>`;
-      });
-    });
-    $("diagram").innerHTML = svg + "</svg>";
-    document.querySelectorAll("#diagram [data-step]").forEach((g) => { g.onclick = () => { st.selected = g.dataset.step; renderDiagram(); renderSteps(); renderDetail(); }; });
-  }
-
-  /* ---------- steps table and detail ---------- */
-  function renderSteps() {
-    const d = def();
-    $("steps").innerHTML = d.steps.map((s) => `<tr class="selectable ${s.id === st.selected ? "selected" : ""}" data-row="${esc(s.id)}">
-      <td><strong>${esc(s.label)}</strong> ${s.optional ? '<span class="badge">optional</span>' : ""} ${st.changedSteps.has(s.id) ? '<span class="badge b-warn">changed</span>' : ""}<br><code>${esc(s.id)}</code></td>
-      <td>${esc(s.from.join(", "))} → ${esc(s.to)}</td>
-      <td>${esc(s.roles.join(", ") || "anybody")}</td>
-      <td>${s.guards.length}</td>
-      <td>${s.api ? `<span class="badge">${esc(s.api.method)}</span> ${s.api.params.map((p) => esc(p.name) + (p.required ? "*" : "")).join(", ")}` : '<span class="empty">none</span>'}</td>
-    </tr>`).join("");
-    document.querySelectorAll("[data-row]").forEach((r) => { r.onclick = () => { st.selected = r.dataset.row; renderDiagram(); renderSteps(); renderDetail(); }; });
-  }
-
-  function renderDetail() {
-    const d = def();
-    const s = d.steps.find((x) => x.id === st.selected);
-    if (!s) { $("detail").innerHTML = '<p class="empty" style="margin-top:10px">Select a step in the diagram or the table.</p>'; return; }
-    const role = (n) => d.roles.find((r) => r.name === n);
-    const param = (p) => `<tr><td><code>${esc(p.name)}</code>${p.required ? " *" : ""}</td><td><code>${esc(p.type)}</code></td>
-      <td>${esc(p.source)}${p.call ? ` <code>${esc(p.call)}${p.arg ? "(" + esc(p.arg) + ")" : ""}</code>` : ""}${p.value ? ` "${esc(p.value)}"` : ""}</td><td>${esc(p.description)}</td></tr>`;
-    $("detail").innerHTML = `<div class="detail">
-      <div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(s.label)} <code>${esc(s.id)}</code></h2>
-        <button id="editApiBtn" ${latest() ? "" : "disabled title=\"only the latest version can be edited\""}>${s.api ? "Edit API endpoint" : "Add API endpoint"}</button></div>
-      <dl class="kv" style="margin-top:8px">
-        <dt>Transition</dt><dd>${esc(s.from.join(", "))} → ${esc(s.to)} ${s.optional ? '<span class="badge">optional</span>' : ""}</dd>
-        <dt>Transaction</dt><dd><code>${esc(s.transact)}</code></dd>
-        <dt>Roles</dt><dd>${s.roles.length ? s.roles.map((n) => `<code>${esc(n)}</code>: ${esc(role(n)?.condition)}`).join("<br>") : "anybody"}</dd>
-        <dt>Guards</dt><dd>${s.guards.length ? s.guards.map((g) => `<code>${esc(g.condition)}</code> – ${esc(g.description)}`).join("<br>") : "none"}</dd>
-      </dl>
-      <h3>Transaction parameters</h3>
-      ${s.params.length ? `<table><thead><tr><th>Name</th><th>Type</th><th>Source</th><th>Description</th></tr></thead><tbody>${s.params.map(param).join("")}</tbody></table>` : '<p class="empty">none</p>'}
-      <h3>API endpoint</h3>
-      ${s.api ? `<p><span class="badge">${esc(s.api.method)}</span> <code>${esc(s.api.url)}</code><br>${esc(s.api.description)}</p>
-        <table><thead><tr><th>Name</th><th>Type</th><th>Source</th><th>Description</th></tr></thead><tbody>${s.api.params.map(param).join("")}</tbody></table>`
-        : '<p class="empty">none</p>'}
-    </div>`;
-    const btn = $("editApiBtn");
-    if (btn) btn.onclick = () => openEditor(s);
-  }
-
-  /* ---------- API editor (latest version) ---------- */
-  function openEditor(step) {
-    st.editing = step;
-    const api = step.api || { method: "POST", url: "", description: "", params: [] };
-    $("apiEditorTitle").textContent = `API endpoint of step "${step.id}"`;
-    $("apiMethod").value = api.method; $("apiUrl").value = api.url; $("apiDescription").value = api.description;
-    $("apiParams").innerHTML = "";
-    api.params.forEach(addParamRow);
-    $("removeApiBtn").classList.toggle("hidden", !step.api);
-    $("apiEditor").classList.remove("hidden");
-    msg($("apiMsg"), "");
-    $("apiEditor").scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }
   function addParamRow(p = {}) {
     const tr = document.createElement("tr");
     const source = p.source || "input";
@@ -400,6 +252,8 @@
     tr.querySelector("button").onclick = () => tr.remove();
     $("apiParams").appendChild(tr);
   }
+
+  /** The edited API endpoint as <wf:api> element; the backend validates it with the same rules as workflow XML. */
   function apiXml() {
     const a = (name, value) => (value ? ` ${name}="${esc(value)}"` : "");
     const params = [...$("apiParams").querySelectorAll("tr")].map((tr) => {
@@ -411,39 +265,40 @@
     });
     return `<wf:api${a("method", $("apiMethod").value)}${a("url", $("apiUrl").value.trim())}${a("description", $("apiDescription").value)}>\n${params.join("\n")}\n</wf:api>`;
   }
+
   async function saveApi(remove) {
     msg($("apiMsg"), "sending setStepApi…");
     try {
-      const r = await json(`${base()}/workflows/${encodeURIComponent(st.data.id)}/steps/${encodeURIComponent(st.editing.id)}/api`, {
+      const r = await json(`${base()}/workflows/${encodeURIComponent(st.workflow.id)}/steps/${encodeURIComponent(st.selected)}/api`, {
         method: "PUT", body: JSON.stringify({ apiXml: remove ? null : apiXml() })
       });
-      await load(true);
-      msg($("loadMsg"), `setStepApi(${st.editing.id}) saved as version ${st.data.versions.length}: tx ${r.transaction.hash}, gas ${r.transaction.gasUsed}`, "ok");
+      const text = `saved: tx ${r.transaction.hash}, gas ${r.transaction.gasUsed}, workflow version ${r.version}`;
+      await load();
+      await openEditor(st.selected);
+      msg($("apiMsg"), text, "ok");
     } catch (e) { msg($("apiMsg"), e.message, "error"); }
   }
 
-  /* ---------- wiring ---------- */
-  $("listBtn").onclick = () => list().catch((e) => msg($("loadMsg"), e.message, "error"));
-  $("loadBtn").onclick = () => load();
-  $("prevBtn").onclick = () => select(st.version - 1);
-  $("nextBtn").onclick = () => select(st.version + 1);
+  $("loadBtn").onclick = load;
+  $("products").onchange = () => { $("product").value = $("products").value; load(); };
+  $("product").addEventListener("keydown", (e) => { if (e.key === "Enter") load(); });
   $("addParamBtn").onclick = () => addParamRow();
   $("cancelApiBtn").onclick = () => $("apiEditor").classList.add("hidden");
   $("saveApiBtn").onclick = () => saveApi(false);
   $("removeApiBtn").onclick = () => saveApi(true);
-  $("resetBtn").onclick = () => { $("xml").value = st.data.xml; msg($("xmlMsg"), ""); };
+  $("xmlFile").onchange = async () => { const f = $("xmlFile").files[0]; if (f) $("xml").value = await f.text(); };
   $("validateBtn").onclick = async () => {
     try {
-      const r = await json(`${base()}/workflows/${encodeURIComponent(st.data.id)}/validate`, { method: "POST", body: JSON.stringify({ xml: $("xml").value }) });
-      msg($("xmlMsg"), `valid: ${r.states} states, ${r.roles} roles, ${r.steps} steps`, "ok");
+      const r = await json(`${base()}/workflows/validate`, { method: "POST", body: JSON.stringify({ xml: $("xml").value }) });
+      msg($("xmlMsg"), `valid: workflow "${r.id}", ${r.states} states, ${r.roles} roles, ${r.steps} steps`, "ok");
     } catch (e) { msg($("xmlMsg"), e.message, "error"); }
   };
   $("publishBtn").onclick = async () => {
     msg($("xmlMsg"), "publishing…");
     try {
-      const r = await json(`${base()}/workflows/${encodeURIComponent(st.data.id)}`, { method: "PUT", body: JSON.stringify({ xml: $("xml").value }) });
-      await load(true);
-      msg($("loadMsg"), `published as version ${st.data.versions.length} in ${r.transactions.length} transaction(s): ` + r.transactions.map((t) => `${t.steps} steps, gas ${t.gasUsed}`).join("; "), "ok");
+      const r = await json(`${base()}/workflows`, { method: "PUT", body: JSON.stringify({ xml: $("xml").value }) });
+      msg($("xmlMsg"), `published "${r.workflow}" (version ${r.version}) in ${r.transactions.length} transaction(s): ` + r.transactions.map((t) => `${t.steps} steps, gas ${t.gasUsed}`).join("; "), "ok");
+      await list();
     } catch (e) { msg($("xmlMsg"), e.message, "error"); }
   };
   init();

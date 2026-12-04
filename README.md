@@ -95,9 +95,9 @@ A step can additionally offer an **API endpoint** (`<wf:api method url>` with it
 issuer's onboarding API. It appears as `<seq:api>` in the XML and is called by the frontend.
 
 Published workflows can be changed by the sequencer owner: the API endpoint of a single step with `setStepApi`
-(e.g. an additional required parameter), everything else by writing the definition again. Every change emits
-`WorkflowDefinitionChanged`, so the current definition and its history can be read back from the chain
-(`PublishedWorkflowReader`, `loadPublishedWorkflow`). The demo has an admin UI for this (`admin.html`).
+(e.g. an additional required parameter), everything else by publishing the workflow XML again. The current API
+endpoint of a step, the workflow description and its version are read with views (`getStepApi`,
+`describeWorkflow`, `workflowVersion`); no event logs are needed. The demo has an admin UI for this (`admin.html`).
 
 Full format: [`skills/sequencer-workflow-xml/references/workflow-format.md`](skills/sequencer-workflow-xml/references/workflow-format.md).
 Examples: [`sequencer-demo/workflows`](sequencer-demo/workflows).
@@ -169,7 +169,7 @@ Current sizes:
 
 | Contract | Size |
 |---|---|
-| ContractSequencer | 18.5 KiB |
+| ContractSequencer | 21.1 KiB |
 | SequencerXmlRenderer | 14.3 KiB |
 | SmartBond | 14.6 KiB |
 | SequencerRegistry | 1.4 KiB |
@@ -184,7 +184,7 @@ npm run node
 npm run deploy:demo
 mvn spring-boot:run -Dspring-boot.run.profiles=demo
 # http://localhost:8080 → choose a demo product → choose "Ask as" → execute steps
-# http://localhost:8080/admin.html → step through the versions (diagram, changes), edit API endpoints or the complete workflow
+# http://localhost:8080/admin.html → edit the API endpoint of a step, publish a complete workflow XML
 ```
 
 The demo profile uses the publicly known Hardhat development keys (operator, issuer, investorA,

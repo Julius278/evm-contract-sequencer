@@ -23,8 +23,8 @@ import com.julius.sequencer.workflow.WorkflowDefinition.Param;
 import com.julius.sequencer.workflow.WorkflowDefinition.Step;
 
 /**
- * Writes a WorkflowDefinition as workflow XML (the format WorkflowXmlParser reads), e.g. to edit a definition
- * read from the chain (PublishedWorkflowReader) in an admin UI. Comments of the original file are not restored.
+ * Writes a WorkflowDefinition as workflow XML (the format WorkflowXmlParser reads), e.g. to export or edit a
+ * definition built in code. Comments are not written.
  */
 public final class WorkflowXmlWriter {
 

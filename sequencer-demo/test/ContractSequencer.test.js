@@ -3,7 +3,7 @@ const { ethers } = require("hardhat");
 const { loadFixture, time } = require("@nomicfoundation/hardhat-network-helpers");
 const { deploySystem, createBond, subscribe, confirmPending, SECURITY_DATA } = require("./helpers/fixture");
 const path = require("path");
-const { loadWorkflow, publishWorkflow, updateStepApi, loadPublishedWorkflow, toWorkflowInput } = require("evm-contract-sequencer");
+const { loadWorkflow, publishWorkflow, updateStepApi } = require("evm-contract-sequencer");
 
 /** Helpers to read the sequencer result */
 const ids = (result) => result.steps.map((s) => s.id);
@@ -537,7 +537,7 @@ describe("ContractSequencer", function () {
     });
   });
 
-  describe("changing the API endpoint of a step and reading the published definition", function () {
+  describe("changing the API endpoint of a step", function () {
     const newApi = (api) => ({
       ...api,
       params: [...api.params, { ...api.params[1], name: "taxId", description: "Tax identification number", required: true }]
@@ -551,7 +551,7 @@ describe("ContractSequencer", function () {
 
       const receipt = await updateStepApi(system.sequencer, "smart-bond", "subscribe", newApi(subscribe.api));
       const events = receipt.logs.map((l) => system.sequencer.interface.parseLog(l)).map((e) => e.name);
-      expect(events).to.deep.equal(["StepApiUpdated", "WorkflowDefinitionChanged"]);
+      expect(events).to.deep.equal(["StepApiUpdated"]);
       console.log(`      gas for setStepApi: ${receipt.gasUsed}`);
 
       const r = await evaluate(system.sequencer, bond, system.investorA);
@@ -577,33 +577,33 @@ describe("ContractSequencer", function () {
       await expect(system.sequencer.setStepApi("unknown", "subscribe", api)).to.be.revertedWith("Unknown workflow");
     });
 
-    it("rebuilds the published definition and its history from the change events", async function () {
+    it("reads the complete API endpoint of a step (getStepApi), the workflow and its version with views only", async function () {
       const system = await loadFixture(deploySystem);
-      const { bond } = await createBond(system);
       const subscribe = system.workflow.steps.find((s) => s.id === "subscribe");
-      await updateStepApi(system.sequencer, "smart-bond", "subscribe", newApi(subscribe.api));
+      const api = await system.sequencer.getStepApi("smart-bond", "subscribe");
+      expect(api.method).to.equal("POST");
+      expect(api.url).to.equal(subscribe.api.url);
+      expect(api.params.map((p) => p.name)).to.deep.equal(["notional", "email", "securityId"]);
+      expect(api.params.map((p) => p.required)).to.deep.equal([true, true, false]);
+      expect(api.params[2].call).to.equal("securityId()(string)");
+      expect(api.params[2].sourceKind).to.equal(2n); // read
+      expect((await system.sequencer.getStepApi("smart-bond", "redeem")).method).to.equal("");
+      await expect(system.sequencer.getStepApi("smart-bond", "unknown")).to.be.revertedWith("Unknown step");
 
-      const { workflow, history } = await loadPublishedWorkflow(system.sequencer, "smart-bond");
-      expect(history.map((h) => h.change)).to.deep.equal(["defineWorkflow", "setStepApi"]);
-      expect(workflow.steps.length).to.equal(system.workflow.steps.length);
-      expect(workflow.steps.find((s) => s.id === "subscribe").api.params.map((p) => p.name)).to.include("taxId");
+      const d = await system.sequencer.describeWorkflow("smart-bond");
+      expect(d.stepIds).to.include("subscribe");
+      expect(d.stateNames[1]).to.equal("IssuancePhase");
 
-      // writing the rebuilt definition to a fresh sequencer gives the same result
-      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
-      await v2.setXmlRenderer(await system.xmlRenderer.getAddress());
-      await (await v2.defineWorkflow(workflow)).wait();
-      await v2.bindCodehash(await system.factory.productCodehash(), "smart-bond");
-      const strip = (xml) => xml.replace(/sequencer="0x[0-9a-f]{40}"/, "").replace(/timestamp="[^"]+"/, "");
-      const target = await bond.getAddress();
-      expect(strip(await v2["evaluateXml(address,address)"](target, system.issuer.address)))
-        .to.equal(strip(await system.sequencer["evaluateXml(address,address)"](target, system.issuer.address)));
-
-      // split publications are replayed as well (defineWorkflow + addSteps)
-      const v3 = await ethers.deployContract("ContractSequencer", [], system.operator);
-      await publishWorkflow(v3, system.workflow, { maxStepsPerTransaction: 4 });
-      const replayed = await loadPublishedWorkflow(v3, "smart-bond");
-      expect(replayed.history.map((h) => h.change)).to.deep.equal(["defineWorkflow", "addSteps", "addSteps"]);
-      expect(replayed.workflow.steps.map((s) => s.id)).to.deep.equal(system.workflow.steps.map((s) => s.id));
+      const [v1, block1] = await system.sequencer.workflowVersion("smart-bond");
+      expect(v1).to.equal(1n);
+      // load, edit (additional required parameter), write back: the version counts up
+      const edited = { method: api.method, url: api.url, description: api.description,
+        params: [...api.params.map((p) => p.toObject()), { ...api.params[1].toObject(), name: "taxId", required: true }] };
+      await updateStepApi(system.sequencer, "smart-bond", "subscribe", edited);
+      const [v2, block2] = await system.sequencer.workflowVersion("smart-bond");
+      expect(v2).to.equal(2n);
+      expect(block2).to.be.greaterThan(block1);
+      expect((await system.sequencer.getStepApi("smart-bond", "subscribe")).params.map((p) => p.name)).to.include("taxId");
     });
   });
 });

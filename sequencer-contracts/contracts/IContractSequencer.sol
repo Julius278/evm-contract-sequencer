@@ -159,10 +159,6 @@ interface IContractSequencer {
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
     event XmlRendererUpdated(address indexed previousRenderer, address indexed newRenderer);
     event StepApiUpdated(string workflowId, string stepId);
-    /// @notice Emitted by every definition change (defineWorkflow, addSteps, setStepApi) with its complete call
-    /// data. Replaying these events (from the last defineWorkflow on) gives the current definition, e.g. for an
-    /// admin UI, and the history of changes. workflowKey = keccak256(bytes(workflowId)).
-    event WorkflowDefinitionChanged(bytes32 indexed workflowKey, string workflowId, bytes call);
 
     /*
      * Evaluation
@@ -192,6 +188,19 @@ interface IContractSequencer {
     /*
      * Lookup
      */
+
+    /// @notice Static description of a workflow by id (e.g. for an admin UI).
+    function describeWorkflow(string calldata workflowId) external view returns (
+        string memory id, string memory name, string memory stateCall, string[] memory stateNames,
+        uint256 finalStateMask, string[] memory roleNames, string[] memory stepIds
+    );
+
+    /// @notice Number of definition changes (defineWorkflow, addSteps, setStepApi) and block of the last change.
+    function workflowVersion(string calldata workflowId) external view returns (uint256 version, uint256 changedAtBlock);
+
+    /// @notice The complete API endpoint of one step (method empty = none), in the format setStepApi takes,
+    /// e.g. to load, edit and write it back in an admin UI.
+    function getStepApi(string calldata workflowId, string calldata stepId) external view returns (ApiInput memory);
 
     function hasWorkflow(address target) external view returns (bool);
 

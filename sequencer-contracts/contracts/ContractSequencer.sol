@@ -75,6 +75,8 @@ contract ContractSequencer is IContractSequencer {
     string[] private workflowIds;
     mapping(address => bytes32) private contractWorkflow;
     mapping(bytes32 => bytes32) private codehashWorkflow;
+    mapping(bytes32 => uint256) private versions;       // per workflow: number of definition changes
+    mapping(bytes32 => uint256) private changedAt;      // per workflow: block of the last change
 
     modifier onlyOwner() {
         require(msg.sender == owner, "Only owner");
@@ -127,14 +129,14 @@ contract ContractSequencer is IContractSequencer {
             _store(role.condition, input.roles[i].condition);
         }
         _addSteps(wf, input.steps);
+        _touch(key);
         emit WorkflowDefined(input.id);
-        emit WorkflowDefinitionChanged(key, input.id, msg.data);
     }
 
     function addSteps(string calldata workflowId, StepInput[] calldata steps) external onlyOwner {
         bytes32 key = _key(workflowId);
         _addSteps(_workflow(key), steps);
-        emit WorkflowDefinitionChanged(key, workflowId, msg.data);
+        _touch(key);
     }
 
     function _addSteps(Workflow storage wf, StepInput[] calldata steps) internal {
@@ -183,8 +185,8 @@ contract ContractSequencer is IContractSequencer {
         if (bytes(api.method).length > 0) {
             _storeApi(step.api, api);
         }
+        _touch(key);
         emit StepApiUpdated(workflowId, stepId);
-        emit WorkflowDefinitionChanged(key, workflowId, msg.data);
     }
 
     function _stepIndex(Workflow storage wf, string calldata stepId) internal view returns (uint256) {
@@ -250,7 +252,35 @@ contract ContractSequencer is IContractSequencer {
         string memory id, string memory name, string memory stateCall, string[] memory stateNames,
         uint256 finalStateMask, string[] memory roleNames, string[] memory stepIds
     ) {
-        Workflow storage wf = workflows[_resolved(target)];
+        return _describe(workflows[_resolved(target)]);
+    }
+
+    /// @notice Static description of a workflow by id (e.g. for an admin UI).
+    function describeWorkflow(string calldata workflowId) external view returns (
+        string memory id, string memory name, string memory stateCall, string[] memory stateNames,
+        uint256 finalStateMask, string[] memory roleNames, string[] memory stepIds
+    ) {
+        return _describe(_workflow(_key(workflowId)));
+    }
+
+    /// @notice Number of definition changes (defineWorkflow, addSteps, setStepApi) and block of the last change.
+    function workflowVersion(string calldata workflowId) external view returns (uint256 version, uint256 changedAtBlock) {
+        bytes32 key = _key(workflowId);
+        _workflow(key);
+        return (versions[key], changedAt[key]);
+    }
+
+    /// @notice The complete API endpoint of one step (method empty = none), in the format setStepApi takes.
+    function getStepApi(string calldata workflowId, string calldata stepId) external view returns (ApiInput memory) {
+        Workflow storage wf = _workflow(_key(workflowId));
+        Api storage api = wf.steps[_stepIndex(wf, stepId)].api;
+        return ApiInput(api.method, api.url, api.description, api.params);
+    }
+
+    function _describe(Workflow storage wf) internal view returns (
+        string memory id, string memory name, string memory stateCall, string[] memory stateNames,
+        uint256 finalStateMask, string[] memory roleNames, string[] memory stepIds
+    ) {
         roleNames = new string[](wf.roles.length);
         for (uint256 i = 0; i < wf.roles.length; i++) {
             roleNames[i] = wf.roles[i].name;
@@ -482,6 +512,11 @@ contract ContractSequencer is IContractSequencer {
         if (key == bytes32(0)) {
             key = codehashWorkflow[target.codehash];
         }
+    }
+
+    function _touch(bytes32 key) internal {
+        versions[key] += 1;
+        changedAt[key] = block.number;
     }
 
     function _resolved(address target) internal view returns (bytes32 key) {
