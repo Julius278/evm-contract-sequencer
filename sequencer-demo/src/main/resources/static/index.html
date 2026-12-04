@@ -297,8 +297,15 @@
     return attr(api, "url").replace(/\{([^}]*)\}/g, (m, name) => (name in known ? encodeURIComponent(known[name]) : m));
   }
 
-  /** Contract the step is sent to: the product, or another contract (evmstate:target, e.g. a payment contract). */
-  const stepTarget = (root, s) => attr(s, "target") || attr(root, "target");
+  /**
+   * Contract the step is sent to: the product, or another contract (evmstate:target, e.g. a payment contract).
+   * A step with evmstate:target and target="" has no readable target: never fall back to the product then.
+   */
+  function stepTarget(root, s) {
+    if (!s.hasAttributeNS(EVMSTATE, "target")) return attr(s, "target") || attr(root, "target");
+    if (!attr(s, "target")) throw new Error(`target ${s.getAttributeNS(EVMSTATE, "target")} is not readable on the product`);
+    return attr(s, "target");
+  }
 
   function bind(root, s, i) {
     // references are passed as such and resolved when the transaction is encoded, on the contract they belong to
@@ -308,11 +315,12 @@
     const out = $(`msg-${i}`);
     const exec = document.querySelector(`[data-exec="${i}"]`);
     if (exec) exec.onclick = async () => {
-      exec.disabled = true;
-      msg(out, "sending…");
       try {
+        const to = stepTarget(root, s);
+        exec.disabled = true;
+        msg(out, "sending…");
         const r = await json("/api/demo/transactions", { method: "POST", body: JSON.stringify({
-          account: accountName(attr(root, "caller")), to: stepTarget(root, s), transact: attr(s, "transact"), args: args() }) });
+          account: accountName(attr(root, "caller")), to, transact: attr(s, "transact"), args: args() }) });
         msg(out, `tx ${r.transactionHash}`);
         await ask();
       } catch (e) { msg(out, e.message, true); exec.disabled = false; }
@@ -348,8 +356,9 @@
     };
     document.querySelector(`[data-calldata="${i}"]`).onclick = async () => {
       try {
-        const r = await json("/api/calldata", { method: "POST", body: JSON.stringify({ to: stepTarget(root, s), transact: attr(s, "transact"), args: args() }) });
-        msg(out, `to:   ${stepTarget(root, s)}\ndata: ${r.data}`);
+        const to = stepTarget(root, s);
+        const r = await json("/api/calldata", { method: "POST", body: JSON.stringify({ to, transact: attr(s, "transact"), args: args() }) });
+        msg(out, `to:   ${to}\ndata: ${r.data}`);
       } catch (e) { msg(out, e.message, true); }
     };
   }

@@ -86,6 +86,20 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
     constructor() Ownable(msg.sender) {
     }
 
+    /// @dev Disabled: without an owner all workflows and bindings would be frozen for good, in one transaction
+    /// and without the second step that protects transferOwnership.
+    function renounceOwnership() public view override onlyOwner {
+        revert("Renouncing disabled");
+    }
+
+    function owner() public view override(Ownable, IContractSequencer) returns (address) {
+        return super.owner();
+    }
+
+    function pendingOwner() public view override(Ownable2Step, IContractSequencer) returns (address) {
+        return super.pendingOwner();
+    }
+
     function setXmlRenderer(address renderer) external onlyOwner {
         emit XmlRendererUpdated(xmlRenderer, renderer);
         xmlRenderer = renderer;
@@ -149,26 +163,34 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         step.toState = input.toState;
         step.roleMask = input.roleMask;
         step.optional = input.optional;
+        step.targetSelector = input.targetSelector;
+        step.targetCall = input.targetCall;
         for (uint256 i = 0; i < input.params.length; i++) {
-            _storeParam(step.params.push(), input.params[i]);
+            _storeParam(step, step.params.push(), input.params[i]);
         }
         for (uint256 i = 0; i < input.guards.length; i++) {
+            _requireTarget(step, input.guards[i].onTarget);
             _store(step.guards.push(), input.guards[i]);
         }
         if (bytes(input.api.method).length > 0) {
-            _storeApi(step.api, input.api);
+            _storeApi(step, input.api);
         }
-        step.targetSelector = input.targetSelector;
-        step.targetCall = input.targetCall;
     }
 
-    function _storeApi(Api storage api, ApiInput calldata input) internal {
+    function _storeApi(Step storage step, ApiInput calldata input) internal {
+        Api storage api = step.api;
         api.method = input.method;
         api.url = input.url;
         api.description = input.description;
         for (uint256 i = 0; i < input.params.length; i++) {
-            _storeParam(api.params.push(), input.params[i]);
+            _storeParam(step, api.params.push(), input.params[i]);
         }
+    }
+
+    /// @dev Reads on the step's target (onTarget) need a step with a target; otherwise they would silently
+    /// run on the product.
+    function _requireTarget(Step storage step, bool onTarget) internal view {
+        require(!onTarget || step.targetSelector != bytes4(0), "onTarget without step target");
     }
 
     /// @notice Replaces the API endpoint of one step; empty method removes it.
@@ -178,7 +200,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         Step storage step = wf.steps[_stepIndex(wf, stepId)];
         delete step.api;
         if (bytes(api.method).length > 0) {
-            _storeApi(step.api, api);
+            _storeApi(step, api);
         }
         _touch(key);
         emit StepApiUpdated(workflowId, stepId);
@@ -192,7 +214,8 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         revert("Unknown step");
     }
 
-    function _storeParam(Param storage p, Param calldata param) internal {
+    function _storeParam(Step storage step, Param storage p, Param calldata param) internal {
+        _requireTarget(step, param.onTarget);
         p.paramType = param.paramType;
         p.name = param.name;
         p.description = param.description;
@@ -357,7 +380,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
                 r.hasNextStep = true;
                 r.nextStep = j;
             }
-            if (!s.optional && s.guardsSatisfied && s.roleChecked && !s.roleSatisfied) {
+            if (!s.optional && s.target != address(0) && s.guardsSatisfied && s.roleChecked && !s.roleSatisfied) {
                 otherParty = true;
             }
             j++;
@@ -381,7 +404,9 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         if (step.targetSelector != bytes4(0)) {
             s.targetCall = step.targetCall;
             (bool ok, uint256 value) = _read(product, product, step.targetSelector, ArgKind.None, 0, caller);
-            s.target = ok ? address(uint160(value)) : address(0);
+            // an address without code would accept any transaction as a no-op: treated like an unreadable target
+            address stepTarget = address(uint160(value));
+            s.target = ok && stepTarget.code.length > 0 ? stepTarget : address(0);
         }
 
         (s.allowedRoles, s.roleSatisfied) = _checkRoles(wf, step.roleMask, product, caller);

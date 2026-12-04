@@ -115,7 +115,8 @@ public final class WorkflowXmlParser {
 
 	/**
 	 * Parses a single {@code <wf:api>} element (e.g. edited in an admin UI). The element may omit the namespace
-	 * declarations; they are added if missing.
+	 * declarations; they are added if missing. The step is not known here: parameters with {@code on="target"} are
+	 * only accepted by the contract (setStepApi) if the step has an evmstate:target.
 	 */
 	public static WorkflowDefinition.Api parseApi(String apiXml, String stepId) {
 		String xml = apiXml.contains("xmlns:wf=") ? apiXml

@@ -118,7 +118,8 @@ only names the contract, find the file. If an ABI or a Hardhat artifact exists, 
    ```
    - Without `--abi` it checks the format; with `--abi` it also checks every read and `transact` against
      the contract ABI. Steps with `evmstate:target` are checked with `--target-abi <abi.json>` of the other
-     contract (reads with `on="target"` and their `transact`).
+     contract (reads with `on="target"` and their `transact`); with several target contracts once per
+     target: `--target-abi "paymentContract()(address)=<abi.json>"`.
    - In a Java project: `WorkflowXmlParser.parse(Path)` from `evm-contract-sequencer-contracts` applies
      the same format rules.
    - Fix every error. Check every "non-final states without steps" note: it is either a transient state

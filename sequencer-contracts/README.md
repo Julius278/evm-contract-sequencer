@@ -16,7 +16,8 @@ Reusable part of the [evm-contract-sequencer](../README.md), as **Maven artifact
 Hardhat: `import "evm-contract-sequencer/contracts/ISequencerReference.sol";`
 Maven: the sources are on the classpath under `solidity/`.
 
-`ContractSequencer` and `SequencerRegistry` use OpenZeppelin `Ownable2Step` (`transferOwnership` + `acceptOwnership`).
+`ContractSequencer` and `SequencerRegistry` use OpenZeppelin `Ownable2Step` (`transferOwnership` + `acceptOwnership`);
+`renounceOwnership` is disabled.
 npm: `@openzeppelin/contracts` (^5.1.0) is a peer dependency. Maven: the build runs no npm, so the three imported
 files are copied unchanged to `vendor/@openzeppelin/contracts/` and also shipped under `solidity/@openzeppelin/`.
 
@@ -32,7 +33,8 @@ const api = await sequencerContract.getStepApi(workflowId, stepId);             
 ```
 
 CLI: `npx sequencer-validate-workflow <workflow.xml>... [--abi <artifact-or-abi.json>] [--target-abi <artifact-or-abi.json>]`
-(`--target-abi`: ABI of the contract that steps with `evmstate:target` are sent to)
+(`--target-abi`: ABI of the contract that steps with `evmstate:target` are sent to; with several target contracts
+once per target: `--target-abi "paymentContract()(address)=<artifact-or-abi.json>"`)
 
 ## Java (`com.julius.sequencer`)
 

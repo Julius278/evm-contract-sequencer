@@ -37,7 +37,8 @@ function parseOperand(value) {
 
 /**
  * arg: "$caller", "$self" (the product address), a constant, or the evmstate:call of a view without arguments
- * on the product whose 32-byte result is passed, e.g. arg="currentTransferId()(uint256)".
+ * on the product whose 32-byte result is passed, e.g. arg="currentTransferId()(uint256)". A definition read back
+ * from the chain keeps only the selector of that view: arg="selector:0x..." (written by the Java WorkflowXmlWriter).
  */
 function parseArg(node, call, inputs) {
   let argKind = ArgKind.None;
@@ -49,6 +50,9 @@ function parseArg(node, call, inputs) {
       argKind = ArgKind.Caller;
     } else if (value === "$self") {
       argKind = ArgKind.Self;
+    } else if (/^selector:0x[0-9a-fA-F]{8}$/.test(value)) {
+      argKind = ArgKind.ProductRead;
+      arg = BigInt(value.slice(9));
     } else if (value.includes("(")) {
       const read = parseCall(value);
       if (read.inputs.length !== 0 || read.outputs.length !== 1 || !WORD.test(read.outputs[0])) {
@@ -325,7 +329,8 @@ async function publishWorkflow(sequencer, wf, { maxStepsPerTransaction = Infinit
 /**
  * Replaces the API endpoint of one step on chain (setStepApi), e.g. after the backend endpoint got an additional
  * required parameter. api: the step's api from loadWorkflow (or null to remove the API endpoint).
- * The transaction is estimated first and sent with estimate + gasMarginPercent as gas limit.
+ * The transaction is estimated first and sent with estimate + gasMarginPercent as gas limit. Reads with
+ * on="target" in the api need a step with evmstate:target (the contract rejects them otherwise).
  */
 async function updateStepApi(sequencer, workflowId, stepId, api, { gasMarginPercent = 20 } = {}) {
   const input = api || NO_API;
@@ -333,7 +338,10 @@ async function updateStepApi(sequencer, workflowId, stepId, api, { gasMarginPerc
   try {
     estimate = await sequencer.setStepApi.estimateGas(workflowId, stepId, input);
   } catch (e) {
-    throw new Error(`Workflow '${workflowId}': setStepApi(${stepId}) would revert: ${revertReason(e, sequencer.interface) || e.message}`);
+    const reason = revertReason(e, sequencer.interface);
+    if (reason) throw new Error(`Workflow '${workflowId}': setStepApi(${stepId}) would revert: ${reason}`);
+    // not a revert: e.g. the node is not reachable or could not estimate within its limits
+    throw new Error(`Workflow '${workflowId}': setStepApi(${stepId}) could not be estimated: ${e.shortMessage || e.message}`, { cause: e });
   }
   const gasLimit = (estimate * BigInt(100 + gasMarginPercent)) / 100n;
   return (await sequencer.setStepApi(workflowId, stepId, input, { gasLimit })).wait();

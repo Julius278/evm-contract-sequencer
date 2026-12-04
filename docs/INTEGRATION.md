@@ -156,8 +156,8 @@ The sequencer is deployed **once** and then serves any number of products and wo
 account becomes the owner (only the owner can define workflows and bindings). Ownership uses OpenZeppelin
 `Ownable2Step` (also for `SequencerRegistry` and the demo factory): `transferOwnership(newOwner)` only nominates
 the new owner, who has to call `acceptOwnership()`. A mistyped address therefore never takes over. Hand the
-ownership to a multisig or timelock for production. `renounceOwnership()` freezes all workflows and bindings
-for good.
+ownership to a multisig or timelock for production. `renounceOwnership()` is disabled (it reverts): without
+an owner all workflows and bindings would be frozen for good.
 
 **Bind your contracts.** Choose one of the two bindings:
 - **Codehash**: all contracts with the same runtime code (e.g. EIP-1167 clones of one implementation)
@@ -295,7 +295,8 @@ The frontend needs no product knowledge. It renders the XML:
    arguments, then let the wallet send `{to, data}`. References are read on `to` unless they name the
    contract with `"at"`: send `{"evmstate:call": "<call>", "at": "<address>"}` with the product address
    (`seq:sequencerResult/@target`), or the step target for parameters with `on="target"`. If `seq:step/@target`
-   is empty, the other contract could not be read and the step is not enabled. The calldata endpoint is **off by default** for security
+   is empty, the other contract could not be read (or the address has no code) and the step is not enabled; never
+   fall back to the product then. The calldata endpoint is **off by default** for security
    reasons. Either switch it on (`sequencer.api.calldata-enabled=true`), implement your own endpoint with the
    `TransactionEncoder` bean (e.g. with your own authorization), or encode the transaction in the frontend
    (e.g. ethers) from `transact` and the arguments.

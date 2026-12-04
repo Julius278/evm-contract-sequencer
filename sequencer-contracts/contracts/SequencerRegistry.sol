@@ -30,6 +30,11 @@ contract SequencerRegistry is ISequencerRegistry, Ownable2Step {
         emit DefaultSequencerUpdated(address(0), _defaultSequencer);
     }
 
+    /// @dev Disabled: without an owner the assignments would be frozen for good, in one transaction.
+    function renounceOwnership() public view override onlyOwner {
+        revert("Renouncing disabled");
+    }
+
     /// @inheritdoc ISequencerRegistry
     function sequencerOf(address target) external view override returns (address) {
         address sequencer = assigned[target];

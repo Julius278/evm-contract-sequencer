@@ -11,8 +11,8 @@ pragma solidity ^0.8.20;
  * @notice Reference this interface to query a sequencer (e.g. from a product, a factory or off-chain tooling).
  * Read side: evaluate / evaluateXml / nextStep / describe. Definition side (owner only): defineWorkflow
  * (complete workflow in one transaction), addSteps and the bindings of contracts to workflows.
- * Ownership is not part of this interface: the reference implementation uses OpenZeppelin Ownable2Step
- * (owner, pendingOwner, transferOwnership + acceptOwnership).
+ * The interface contains the owner views only; the reference implementation changes the owner with
+ * OpenZeppelin Ownable2Step (transferOwnership + acceptOwnership) and has renounceOwnership disabled.
  */
 interface IContractSequencer {
 
@@ -146,7 +146,8 @@ interface IContractSequencer {
         GuardResult[] guards;
         ApiResult api;
         address target;           // contract to send the transaction to (the product unless targetCall is set);
-                                  // address(0) if targetCall could not be read (the step is then not enabled)
+                                  // address(0) if targetCall could not be read or returns an address without
+                                  // code (the step is then not enabled)
         string targetCall;
     }
 
@@ -224,6 +225,12 @@ interface IContractSequencer {
 
     function xmlRenderer() external view returns (address);
 
+    /// @notice Account that may change definitions and bindings.
+    function owner() external view returns (address);
+
+    /// @notice Account nominated by the owner that has not accepted the ownership yet (address(0) = none).
+    function pendingOwner() external view returns (address);
+
     /*
      * Definition (owner only)
      */
@@ -241,9 +248,6 @@ interface IContractSequencer {
     /// @notice Replaces the API endpoint of one step (method, url, description, parameters), e.g. after the
     /// backend endpoint got an additional required parameter. Empty method removes the API endpoint.
     function setStepApi(string calldata workflowId, string calldata stepId, ApiInput calldata api) external;
-
-
-
 
     /// @notice All contracts with this runtime code follow the workflow (e.g. every clone of a factory).
     function bindCodehash(bytes32 codehash, string calldata workflowId) external;

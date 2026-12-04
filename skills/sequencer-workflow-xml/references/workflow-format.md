@@ -141,8 +141,8 @@ other contract**:
 ```
 
 - The sequencer reads the address with `evmstate:target` on the product. The result carries it as
-  `target="0x…"`; clients send the transaction there. If it cannot be read (revert or `address(0)`),
-  the step is not enabled and `target=""`.
+  `target="0x…"`; clients send the transaction there. If it cannot be read (revert, `address(0)` or
+  an address without code), the step is not enabled and `target=""`.
 - Reads are on the product unless `on="target"`. Roles are always read on the product.
 - An argument may be a read on the product (`arg="currentTransferId()(uint256)"`), so a view of the
   other contract can be asked about this product (e.g. the status of its current payment). Only one

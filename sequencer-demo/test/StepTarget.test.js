@@ -3,7 +3,9 @@ const { ethers } = require("hardhat");
 const { loadFixture } = require("@nomicfoundation/hardhat-network-helpers");
 const path = require("path");
 const { deploySystem } = require("./helpers/fixture");
-const { loadWorkflow, parseWorkflow, publishWorkflow } = require("evm-contract-sequencer");
+const { execFileSync } = require("child_process");
+const { artifacts } = require("hardhat");
+const { loadWorkflow, parseWorkflow, publishWorkflow, updateStepApi, toWorkflowInput, ArgKind } = require("evm-contract-sequencer");
 
 const WORKFLOW = path.join(__dirname, "workflows", "dvp-bond-workflow.xml");
 const Payment = { Unknown: 0n, Pending: 1n, Ready: 2n, Paid: 3n };
@@ -115,6 +117,103 @@ describe("Step target (evmstate:target): steps on a second contract, e.g. an ext
     expect(xml).to.include('target="" evmstate:target="paymentContract()(address)"');
   });
 
+  it("treats a target without code like an unreadable target", async function () {
+    const { sequencer, issuer, buyer, outsider, bond } = await loadFixture(deployDvp);
+    await bond.connect(buyer).inceptTransfer(await bond.currentTransferId(), "0x12");
+    // an externally owned account would accept the transaction as a no-op and the step would be proposed forever
+    await bond.setPaymentContract(outsider.address);
+    const r = await sequencer.evaluate(await bond.getAddress(), issuer.address);
+    const incept = r.steps.find((x) => x.id === "inceptPaymentTransfer");
+    expect(incept.target).to.equal(ethers.ZeroAddress);
+    expect(incept.enabled).to.equal(false);
+    expect(r.hasNextStep).to.equal(false);
+  });
+
+  it("does not wait for the other party on a step without readable target", async function () {
+    const { sequencer, issuer, buyer, bond } = await loadFixture(deployDvp);
+    // approvePayment without guards: only the role decides, the buyer could approve at once
+    const xml = require("fs").readFileSync(WORKFLOW, "utf8").replace(/<wf:guard on="target" [^>]*\n[^>]*description="(Payment ready|Not approved yet)"\/>/g, "");
+    const wf = parseWorkflow(xml);
+    expect(wf.steps.find((s) => s.id === "approvePayment").guards).to.have.length(0);
+    await publishWorkflow(sequencer, wf);
+    await bond.connect(buyer).inceptTransfer(await bond.currentTransferId(), "0x12");
+    await bond.connect(issuer).setPaymentContract(await (await ethers.deployContract("DvpPaymentMock")).getAddress());
+    let r = await sequencer.evaluate(await bond.getAddress(), issuer.address);
+    expect(nextId(r)).to.equal("inceptPaymentTransfer");
+
+    await bond.setPaymentContract(ethers.ZeroAddress);
+    r = await sequencer.evaluate(await bond.getAddress(), issuer.address);
+    expect(r.hasNextStep).to.equal(false);
+    expect(r.status).to.equal(2n); // WaitingForCondition: the buyer cannot approve either
+  });
+
+  it("rejects on=\"target\" for steps without target on chain (defineWorkflow, addSteps, setStepApi)", async function () {
+    const { sequencer } = await loadFixture(deployDvp);
+    const wf = loadWorkflow(WORKFLOW);
+    const [asset, payment] = wf.steps;
+    const onTarget = { ...payment.guards[1] };
+    expect(onTarget.onTarget).to.equal(true);
+    const targetParam = { ...asset.params[0], onTarget: true };
+    const api = { method: "POST", url: "/x", description: "", params: [targetParam] };
+
+    // the parsers check complete workflows; an api edited on its own is only checked by the contract
+    await expect(updateStepApi(sequencer, "dvp-bond", "inceptAssetTransfer", api)).to.be.rejectedWith(/would revert: onTarget without step target/);
+    await expect(updateStepApi(sequencer, "dvp-bond", "approvePayment", api)).not.to.be.rejected;
+    expect((await sequencer.getStepApi("dvp-bond", "approvePayment")).params[0].onTarget).to.equal(true);
+
+    const input = (step) => toWorkflowInput(wf, [step]);
+    await expect(sequencer.defineWorkflow(input({ ...asset, guards: [onTarget] }))).to.be.revertedWith("onTarget without step target");
+    await expect(sequencer.defineWorkflow(input({ ...asset, params: [targetParam, asset.params[1]] }))).to.be.revertedWith("onTarget without step target");
+    await expect(sequencer.addSteps("dvp-bond", input({ ...asset, api }).steps)).to.be.revertedWith("onTarget without step target");
+  });
+
+  it("reports an estimate that fails without a revert as such (updateStepApi)", async function () {
+    const unreachable = { interface: null, setStepApi: { estimateGas: async () => { throw new Error("connect ECONNREFUSED 127.0.0.1:8545"); } } };
+    await expect(updateStepApi(unreachable, "dvp-bond", "approvePayment", null))
+      .to.be.rejectedWith(/setStepApi\(approvePayment\) could not be estimated: connect ECONNREFUSED/);
+  });
+
+  it("validates workflows against the ABIs of the product and of each step target (CLI)", async function () {
+    const fs = require("fs");
+    const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "validate-workflow-"));
+    const abiFile = async (name) => {
+      const file = path.join(dir, `${name}.json`);
+      fs.writeFileSync(file, JSON.stringify(await artifacts.readArtifact(name)));
+      return file;
+    };
+    const bond = await abiFile("DvpBondMock");
+    const payment = await abiFile("DvpPaymentMock");
+    const cli = require.resolve("evm-contract-sequencer/bin/validate-workflow.js");
+    const run = (...args) => {
+      try {
+        return { code: 0, out: execFileSync(process.execPath, [cli, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) };
+      } catch (e) {
+        return { code: e.status, out: `${e.stdout}${e.stderr}` };
+      }
+    };
+    try {
+      expect(run(WORKFLOW, "--abi", bond, "--target-abi", payment)).to.include({ code: 0 });
+      expect(run(WORKFLOW, "--abi", bond, "--target-abi", `paymentContract()(address)=${payment}`)).to.include({ code: 0 });
+      // without --target-abi the steps on the payment contract are skipped, with a note
+      const skipped = run(WORKFLOW, "--abi", bond);
+      expect(skipped.code).to.equal(0);
+      expect(skipped.out).to.include("steps with evmstate:target paymentContract()(address) not checked");
+      // --target-abi alone checks the target steps (here against the wrong ABI)
+      const wrong = run(WORKFLOW, "--target-abi", bond);
+      expect(wrong.code).to.equal(1);
+      expect(wrong.out).to.include("reads and steps on the product not checked (no --abi)");
+      expect(wrong.out).to.include("step approvePayment: transact approvePayment(uint256) not in the target paymentContract()(address) ABI");
+      expect(wrong.out.match(/read paymentStatus\(uint256\)\(uint8\): function not in the target/g)).to.have.length(1);
+      // an ABI for a target that no step uses is a mistake
+      const unused = run(WORKFLOW, "--abi", bond, "--target-abi", payment, "--target-abi", `custodian()(address)=${payment}`);
+      expect(unused.code).to.equal(1);
+      expect(unused.out).to.include("--target-abi custodian()(address): no step has this evmstate:target");
+      expect(run(WORKFLOW, "--abi").code).to.equal(2);
+    } finally {
+      fs.rmSync(dir, { recursive: true });
+    }
+  });
+
   it("validates step targets, on=\"target\" and argument reads", function () {
     const xml = require("fs").readFileSync(WORKFLOW, "utf8");
     expect(() => parseWorkflow(xml)).not.to.throw();
@@ -128,5 +227,10 @@ describe("Step target (evmstate:target): steps on a second contract, e.g. an ext
       .to.throw(/needs type address/);
     expect(() => parseWorkflow(xml.replace('<wf:role name="buyer" evmstate:call', '<wf:role name="buyer" on="target" evmstate:call')))
       .to.throw(/roles are read on the product/);
+    // argument read of a definition read back from the chain (Java WorkflowXmlWriter): only the selector is known
+    const selector = ethers.id("currentTransferId()").slice(0, 10);
+    const readBack = parseWorkflow(xml.replaceAll('arg="currentTransferId()(uint256)"', `arg="selector:${selector}"`));
+    expect(readBack.steps[1].guards[1]).to.include({ argKind: ArgKind.ProductRead, arg: BigInt(selector) });
+    expect(readBack.steps[1].guards[1].arg).to.equal(parseWorkflow(xml).steps[1].guards[1].arg);
   });
 });

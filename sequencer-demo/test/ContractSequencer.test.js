@@ -114,6 +114,23 @@ describe("ContractSequencer", function () {
       }
     });
 
+    it("cannot renounce the ownership of sequencer, registry and factory", async function () {
+      const system = await loadFixture(deploySystem);
+      for (const contract of [system.sequencer, system.registry, system.factory]) {
+        const owner = await contract.owner();
+        await expect(contract.renounceOwnership()).to.be.revertedWith("Renouncing disabled");
+        await expect(contract.connect(system.outsider).renounceOwnership()).to.be.revertedWithCustomError(contract, "OwnableUnauthorizedAccount");
+        expect(await contract.owner()).to.equal(owner);
+      }
+    });
+
+    it("exposes owner and pendingOwner through IContractSequencer", async function () {
+      const system = await loadFixture(deploySystem);
+      const sequencer = await ethers.getContractAt("IContractSequencer", await system.sequencer.getAddress());
+      expect(await sequencer.owner()).to.equal(system.operator.address);
+      expect(await sequencer.pendingOwner()).to.equal(ethers.ZeroAddress);
+    });
+
     it("publishes a complete workflow in a single transaction", async function () {
       const system = await loadFixture(deploySystem);
       const { bond } = await createBond(system);

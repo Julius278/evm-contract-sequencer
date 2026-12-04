@@ -214,7 +214,8 @@ investorB). Never use them on a real network.
   separately (e.g. `factory.isBond(address)`, a registry assignment or a backend allowlist) before showing an
   address as a product or letting users sign against it. Details: [docs/INTEGRATION.md](docs/INTEGRATION.md#9-security-notes).
 - Steps with `evmstate:target` are sent to an address the product returns; the same origin check applies.
-- Sequencer, registry and factory use OpenZeppelin `Ownable2Step`: a new owner has to accept the ownership.
+- Sequencer, registry and factory use OpenZeppelin `Ownable2Step`: a new owner has to accept the ownership,
+  and `renounceOwnership()` is disabled.
   Use a multisig or timelock as owner in production.
 
 ## Limitations

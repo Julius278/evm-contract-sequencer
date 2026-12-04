@@ -44,6 +44,11 @@ contract SmartBondFactory is ISequencerReference, Ownable2Step {
         emit SequencerUpdated(address(0), _sequencer);
     }
 
+    /// @dev Disabled: without an owner the sequencer reference would be frozen for good, in one transaction.
+    function renounceOwnership() public view override onlyOwner {
+        revert("Renouncing disabled");
+    }
+
     function setSequencer(address _sequencer) external onlyOwner {
         emit SequencerUpdated(sequencer, _sequencer);
         sequencer = _sequencer;
