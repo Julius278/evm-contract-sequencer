@@ -15,6 +15,21 @@ caller, an **XML document that is rendered on chain**:
 The business options are defined **by the contracts only**. Backend and frontend have no product
 knowledge: the backend passes the XML through, the frontend displays it.
 
+**Beyond the state machine: dynamic frontend rendering.** The XML describes everything a user interface
+needs to build itself at runtime: lifecycle timeline, status, the actions the current user may take,
+input fields with types, descriptions, suggested values and required flags, the conditions that still
+block a step, and optional API calls (`seq:api`). A single generic frontend can therefore render forms and
+actions for any product without product-specific UI code, and it changes with the workflow definition,
+not with a frontend release.
+
+**Extension of [ERC-8100](https://eips.ethereum.org/EIPS/eip-8100) (Representable Contract State).**
+ERC-8100 defines how a contract's current *state* is represented as XML, with bindings such as
+`evmstate:call="notional()(uint256)"` in the namespace `urn:evm:state:1.0`. This project uses the same
+notation and namespace for every read (states, roles, guards, parameter values) and adds what ERC-8100
+leaves out: the *actions*, i.e. lifecycle, possible and next steps, roles, conditions and the transactions
+to send, including steps on other contracts (`evmstate:callee`). It is not part of the ERC itself; the
+attributes it adds (`evmstate:callee`) do not collide with those ERC-8100 defines.
+
 **Integrate it into your application:** see [docs/INTEGRATION.md](docs/INTEGRATION.md). It covers the Maven
 dependency, deployment, and the AI skill that helps any AI assistant write the workflow XML for your contract.
 
