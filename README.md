@@ -240,15 +240,21 @@ investorB). Never use them on a real network.
 
 ## Releasing
 
-Pushing a version tag publishes `evm-contract-sequencer-parent`, `evm-contract-sequencer-contracts` and
-`evm-contract-sequencer-spring-boot-starter` to Maven Central under `io.github.julius278`
-(`.github/workflows/release.yml`):
+Releases publish `evm-contract-sequencer-parent`, `evm-contract-sequencer-contracts` and
+`evm-contract-sequencer-spring-boot-starter` to Maven Central under `io.github.julius278`.
 
-```bash
-git tag v0.1.0 && git push origin v0.1.0
-```
+**Usual way: Actions → "Prepare release" → Run workflow (on `main`)** (`.github/workflows/prepare-release.yml`):
+1. runs the complete CI on `main`;
+2. commits the release version (default: the current version without `-SNAPSHOT`, e.g. `0.1.0`) and tags it `v0.1.0`;
+3. commits the next development version (default: next minor, e.g. `0.2.0-SNAPSHOT`);
+4. pushes both commits and the tag to `main` in one atomic push (fails without changes if `main` moved meanwhile);
+5. starts the "Release" workflow on the tag.
 
-- The version comes from the tag; the POMs in the repository keep `-SNAPSHOT`.
+Both versions can be overridden as inputs (e.g. `1.0.0` and `1.1.0-SNAPSHOT`, or a patch release `0.1.1`).
+
+**Release workflow** (`.github/workflows/release.yml`), also started by pushing a tag yourself
+(`git tag v0.1.0 && git push origin v0.1.0`):
+- The version comes from the tag; it runs on version tags only.
 - The complete CI (Hardhat and Maven with integration tests) runs first; only then the publish job starts.
 - The publish job uses the GitHub environment `maven-central` (secrets `CENTRAL_TOKEN_USERNAME`,
   `CENTRAL_TOKEN_PASSWORD`, `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`; deployments only from `v*` tags).

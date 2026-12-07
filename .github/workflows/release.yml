@@ -2,6 +2,7 @@ name: Release
 
 # Publishes evm-contract-sequencer-parent, -contracts and -spring-boot-starter to Maven Central
 # when a version tag is pushed, e.g.:  git tag v0.1.0 && git push origin v0.1.0
+# or when started on a tag (workflow_dispatch), which the "Prepare release" workflow does.
 # The version comes from the tag; the POMs in the repository keep their -SNAPSHOT version.
 # Secrets live in the environment "maven-central" (deployments only from tags v*):
 #   CENTRAL_TOKEN_USERNAME, CENTRAL_TOKEN_PASSWORD  user token of central.sonatype.com
@@ -11,6 +12,8 @@ name: Release
 on:
   push:
     tags: [ "v*.*.*" ]
+  # only on a tag (checked below); started by the Prepare release workflow
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,8 +23,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    name: Only from a version tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check ref
+        run: |
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "Run this workflow on a version tag (v*.*.*), not on $GITHUB_REF"
+            exit 1
+          fi
+
   ci:
     name: CI
+    needs: check
     uses: ./.github/workflows/ci.yml
 
   publish:

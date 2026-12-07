@@ -1,0 +1,114 @@
+name: Prepare release
+
+# Manually triggered (Actions → Prepare release → Run workflow, on main):
+#   1. runs the complete CI on main,
+#   2. sets the release version (default: the current version without -SNAPSHOT, e.g. 0.1.0),
+#      commits it and tags it as v0.1.0,
+#   3. sets the next development version (default: next minor, e.g. 0.2.0-SNAPSHOT) and commits it,
+#   4. pushes both commits and the tag to main in one atomic push,
+#   5. starts the Release workflow on the tag, which publishes to Maven Central.
+# Tags pushed with the GITHUB_TOKEN do not start other workflows, so step 5 starts it explicitly
+# (workflow_dispatch is the documented exception). Commits pushed by this workflow do not start CI on main.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release-version:
+        description: "Release version, e.g. 0.1.0 (empty: current version without -SNAPSHOT)"
+        required: false
+        default: ""
+      next-version:
+        description: "Next development version, e.g. 0.2.0-SNAPSHOT (empty: next minor)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write   # push the version commits and the tag
+  actions: write    # start the Release workflow
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Only from main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check branch
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Run this workflow on main, not on $GITHUB_REF"
+            exit 1
+          fi
+
+  ci:
+    name: CI
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  tag:
+    name: Version commits and tag
+    needs: ci
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.versions.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Determine versions
+        id: versions
+        env:
+          RELEASE_INPUT: ${{ inputs.release-version }}
+          NEXT_INPUT: ${{ inputs.next-version }}
+        run: |
+          current=$(mvn -B -ntp -q help:evaluate -Dexpression=project.version -DforceStdout)
+          release="${RELEASE_INPUT:-${current%-SNAPSHOT}}"
+          if ! [[ "$release" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "Release version '$release' is not MAJOR.MINOR.PATCH (current version: $current)"
+            exit 1
+          fi
+          next="${NEXT_INPUT:-${BASH_REMATCH[1]}.$((BASH_REMATCH[2] + 1)).0-SNAPSHOT}"
+          if [[ "$next" != *-SNAPSHOT ]]; then
+            echo "Next version '$next' must end with -SNAPSHOT"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$release" > /dev/null; then
+            echo "Tag v$release already exists"
+            exit 1
+          fi
+          echo "Current $current, release $release, next $next"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "tag=v$release" >> "$GITHUB_OUTPUT"
+      - name: Commit release version, tag, commit next version
+        env:
+          RELEASE: ${{ steps.versions.outputs.release }}
+          NEXT: ${{ steps.versions.outputs.next }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mvn -B -ntp -q versions:set -DnewVersion="$RELEASE" -DgenerateBackupPoms=false -DprocessAllModules=true
+          git commit -am "Release $RELEASE"
+          git tag -a "v$RELEASE" -m "Release $RELEASE"
+          mvn -B -ntp -q versions:set -DnewVersion="$NEXT" -DgenerateBackupPoms=false -DprocessAllModules=true
+          git commit -am "Next development version $NEXT"
+          # atomic: neither the commits nor the tag are pushed if main moved in the meantime
+          git push --atomic origin HEAD:main "v$RELEASE"
+      - name: Start the Release workflow on the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.versions.outputs.tag }}
+        run: |
+          gh workflow run release.yml --ref "$TAG"
+          {
+            echo "### Tagged $TAG"
+            echo ""
+            echo "Release workflow started on $TAG; main is at ${{ steps.versions.outputs.next }}."
+          } >> "$GITHUB_STEP_SUMMARY"
