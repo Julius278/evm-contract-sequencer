@@ -9,8 +9,10 @@ on:
   # also run by the release workflow before publishing
   workflow_call:
 
+# github.workflow is the caller's name when run via workflow_call ("Prepare release", "Release"), so a release
+# never shares a group with (and is never canceled by) the normal CI of the same branch
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
