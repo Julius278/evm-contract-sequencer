@@ -9,7 +9,7 @@
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 
-	<groupId>com.julius.sequencer</groupId>
+	<groupId>io.github.julius278</groupId>
 	<artifactId>evm-contract-sequencer-parent</artifactId>
 	<version>0.1.0-SNAPSHOT</version>
 	<packaging>pom</packaging>
@@ -39,12 +39,12 @@
 	<dependencyManagement>
 		<dependencies>
 			<dependency>
-				<groupId>com.julius.sequencer</groupId>
+				<groupId>io.github.julius278</groupId>
 				<artifactId>evm-contract-sequencer-contracts</artifactId>
 				<version>${project.version}</version>
 			</dependency>
 			<dependency>
-				<groupId>com.julius.sequencer</groupId>
+				<groupId>io.github.julius278</groupId>
 				<artifactId>evm-contract-sequencer-spring-boot-starter</artifactId>
 				<version>${project.version}</version>
 			</dependency>

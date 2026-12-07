@@ -1,7 +1,7 @@
 # evm-contract-sequencer (contracts and tooling)
 
 Reusable part of the [evm-contract-sequencer](../README.md), as **Maven artifact**
-`com.julius.sequencer:evm-contract-sequencer-contracts` and **npm package** `evm-contract-sequencer`.
+`io.github.julius278:evm-contract-sequencer-contracts` and **npm package** `evm-contract-sequencer`.
 
 ## Solidity (`contracts/`)
 
