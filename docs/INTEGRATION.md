@@ -14,8 +14,8 @@ and get the REST endpoints into a Spring Boot application by adding a Maven depe
 
 | Artifact | Coordinates | Contains |
 |---|---|---|
-| Maven: contracts and tooling | `com.julius.sequencer:evm-contract-sequencer-contracts` | web3j wrappers `ContractSequencer`, `SequencerXmlRenderer`; `SequencerDeployer`, `WorkflowXmlParser`, `WorkflowPublisher`; the Solidity sources on the classpath under `solidity/` |
-| Maven: Spring Boot starter | `com.julius.sequencer:evm-contract-sequencer-spring-boot-starter` | auto-configuration, REST endpoints, `SequencerClient` (depends on the contracts artifact) |
+| Maven: contracts and tooling | `io.github.julius278:evm-contract-sequencer-contracts` | web3j wrappers `ContractSequencer`, `SequencerXmlRenderer`; `SequencerDeployer`, `WorkflowXmlParser`, `WorkflowPublisher`; the Solidity sources on the classpath under `solidity/` |
+| Maven: Spring Boot starter | `io.github.julius278:evm-contract-sequencer-spring-boot-starter` | auto-configuration, REST endpoints, `SequencerClient` (depends on the contracts artifact) |
 | npm: contracts and tooling | `evm-contract-sequencer` (directory `sequencer-contracts/`) | `contracts/IContractSequencer.sol`, `ContractSequencer.sol`, `SequencerXmlRenderer.sol`, `ISequencerXmlRenderer.sol`, `ISequencerReference.sol`; `loadWorkflow` / `publishWorkflow` (ethers v6); CLI `sequencer-validate-workflow` |
 
 The artifacts are not published to a public registry yet. Install them from a checkout:
@@ -235,7 +235,7 @@ sent. Publishing a new version of a workflow with the same `id` replaces it. The
 
 ```xml
 <dependency>
-    <groupId>com.julius.sequencer</groupId>
+    <groupId>io.github.julius278</groupId>
     <artifactId>evm-contract-sequencer-spring-boot-starter</artifactId>
     <version>0.1.0-SNAPSHOT</version>
 </dependency>
