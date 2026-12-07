@@ -1,0 +1,70 @@
+name: Release
+
+# Publishes evm-contract-sequencer-parent, -contracts and -spring-boot-starter to Maven Central
+# when a version tag is pushed, e.g.:  git tag v0.1.0 && git push origin v0.1.0
+# The version comes from the tag; the POMs in the repository keep their -SNAPSHOT version.
+# Secrets live in the environment "maven-central" (deployments only from tags v*):
+#   CENTRAL_TOKEN_USERNAME, CENTRAL_TOKEN_PASSWORD  user token of central.sonatype.com
+#   GPG_PRIVATE_KEY, GPG_PASSPHRASE                 signing key (ASCII armored) and its passphrase
+# Versions on Maven Central cannot be changed or deleted: the full CI runs first.
+
+on:
+  push:
+    tags: [ "v*.*.*" ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish to Maven Central
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: maven-central
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          server-id: central
+          server-username: MAVEN_USERNAME
+          server-password: MAVEN_PASSWORD
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      - name: Version from tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || [[ "$version" == *SNAPSHOT* ]]; then
+            echo "Tag $GITHUB_REF_NAME is not a release version (vMAJOR.MINOR.PATCH[-qualifier])"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          mvn -B -ntp versions:set -DnewVersion="$version" -DgenerateBackupPoms=false -DprocessAllModules=true
+      - name: Build, sign and publish (tests ran in the CI job)
+        env:
+          MAVEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: mvn -B -ntp -P release deploy -pl sequencer-contracts,sequencer-spring-boot-starter -am -DskipTests
+      - name: Summary
+        run: |
+          {
+            echo "### Published ${{ steps.version.outputs.version }}"
+            echo ""
+            echo '```xml'
+            echo "<groupId>io.github.julius278</groupId>"
+            echo "<artifactId>evm-contract-sequencer-spring-boot-starter</artifactId>"
+            echo "<version>${{ steps.version.outputs.version }}</version>"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

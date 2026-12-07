@@ -36,7 +36,7 @@ CLI: `npx sequencer-validate-workflow <workflow.xml>... [--abi <artifact-or-abi.
 (`--callee-abi`: ABI of the contract that steps with `evmstate:callee` are sent to; with several callee contracts
 once per callee: `--callee-abi "paymentContract()(address)=<artifact-or-abi.json>"`)
 
-## Java (`com.julius.sequencer`)
+## Java (`io.github.julius278.sequencer`)
 
 - `contracts.ContractSequencer`, `contracts.SequencerXmlRenderer`: web3j wrappers.
 - `workflow.SequencerDeployer`: deploy sequencer + renderer (and a registry), publish workflow XML, bind contracts.

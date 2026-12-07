@@ -18,7 +18,9 @@ and get the REST endpoints into a Spring Boot application by adding a Maven depe
 | Maven: Spring Boot starter | `io.github.julius278:evm-contract-sequencer-spring-boot-starter` | auto-configuration, REST endpoints, `SequencerClient` (depends on the contracts artifact) |
 | npm: contracts and tooling | `evm-contract-sequencer` (directory `sequencer-contracts/`) | `contracts/IContractSequencer.sol`, `ContractSequencer.sol`, `SequencerXmlRenderer.sol`, `ISequencerXmlRenderer.sol`, `ISequencerReference.sol`; `loadWorkflow` / `publishWorkflow` (ethers v6); CLI `sequencer-validate-workflow` |
 
-The artifacts are not published to a public registry yet. Install them from a checkout:
+The Maven artifacts are published to Maven Central (`io.github.julius278`) from version tags
+(see "Releasing" in the README). Snapshots of `main` are not published; to use the current state, install
+them from a checkout:
 
 ```bash
 git clone https://github.com/Julius278/evm-contract-sequencer.git
@@ -26,7 +28,7 @@ cd evm-contract-sequencer
 mvn install -pl sequencer-contracts,sequencer-spring-boot-starter -am   # into the local Maven repository
 ```
 
-For npm, reference the directory, e.g. `"evm-contract-sequencer": "file:../evm-contract-sequencer/sequencer-contracts"`.
+The npm package is not published yet. For npm, reference the directory, e.g. `"evm-contract-sequencer": "file:../evm-contract-sequencer/sequencer-contracts"`.
 Add `install-links=true` to your project's `.npmrc` so that the package is installed as a copy, like a
 published package.
 
@@ -237,7 +239,7 @@ sent. Publishing a new version of a workflow with the same `id` replaces it. The
 <dependency>
     <groupId>io.github.julius278</groupId>
     <artifactId>evm-contract-sequencer-spring-boot-starter</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version> <!-- latest release on Maven Central, or 0.1.0-SNAPSHOT from a local checkout -->
 </dependency>
 ```
 
@@ -287,7 +289,7 @@ sequencer:
 - **No signing:** the starter never signs transactions and holds no keys. The user's wallet sends `to` + `data`.
 - **Your own code:** inject `SequencerClient` (`stepsXml(product, caller, onlyEnabled[, workflowId])`, `sequencerOf(product)`)
   or `TransactionEncoder`. Every bean can be replaced by defining your own (`@ConditionalOnMissingBean`).
-- **Component scanning:** do not scan the package `com.julius.sequencer` from your application. The beans
+- **Component scanning:** do not scan the package `io.github.julius278.sequencer` from your application. The beans
   come from the auto-configuration, and scanning would bypass `sequencer.api.enabled`.
 
 ## 6. Frontend

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"
+	child.project.url.inherit.append.path="false">
 	<modelVersion>4.0.0</modelVersion>
 	<parent>
 		<groupId>org.springframework.boot</groupId>
@@ -15,6 +16,44 @@
 	<packaging>pom</packaging>
 	<name>evm-contract-sequencer-parent</name>
 	<description>Generic on-chain sequencer for state-machine smart contracts</description>
+	<url>https://github.com/Julius278/evm-contract-sequencer</url>
+
+	<!-- Interfaces (IContractSequencer, ISequencerXmlRenderer, ISequencerReference, ISequencerRegistry) are CC0-1.0,
+	     everything else Apache-2.0; see the SPDX header of each Solidity file. -->
+	<licenses>
+		<license>
+			<name>Apache-2.0</name>
+			<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+			<distribution>repo</distribution>
+		</license>
+		<license>
+			<name>CC0-1.0</name>
+			<url>https://creativecommons.org/publicdomain/zero/1.0/legalcode</url>
+			<distribution>repo</distribution>
+			<comments>Solidity interfaces</comments>
+		</license>
+	</licenses>
+
+	<developers>
+		<developer>
+			<id>julius278</id>
+			<name>Julius Lauterbach</name>
+			<url>https://github.com/Julius278</url>
+		</developer>
+	</developers>
+
+	<scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false"
+		child.scm.url.inherit.append.path="false">
+		<connection>scm:git:https://github.com/Julius278/evm-contract-sequencer.git</connection>
+		<developerConnection>scm:git:ssh://git@github.com/Julius278/evm-contract-sequencer.git</developerConnection>
+		<url>https://github.com/Julius278/evm-contract-sequencer</url>
+		<tag>HEAD</tag>
+	</scm>
+
+	<issueManagement>
+		<system>GitHub Issues</system>
+		<url>https://github.com/Julius278/evm-contract-sequencer/issues</url>
+	</issueManagement>
 
 	<modules>
 		<!-- reusable: Solidity sequencer contracts, web3j wrappers, workflow deployer/publisher -->
@@ -33,6 +72,8 @@
 		<!-- Solidity version used in the contract pragmas (pragma solidity ^x.y.z;).
 		     The pragma is widened to >=x.y.z <0.9.0 before compilation so that the web3j plugin
 		     can use any available 0.8 compiler. -->
+		<central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
+		<maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
 		<solidity.compiler.version>0.8.20</solidity.compiler.version>
 	</properties>
 
@@ -127,5 +168,78 @@
 			</plugins>
 		</pluginManagement>
 	</build>
+
+	<profiles>
+		<!-- Release to Maven Central (.github/workflows/release.yml):
+		     mvn -P release deploy -pl sequencer-contracts,sequencer-spring-boot-starter -am
+		     sources and javadoc jars, GPG signatures (MAVEN_GPG_PASSPHRASE), upload via the Central Portal (server id "central"). -->
+		<profile>
+			<id>release</id>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-source-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>attach-sources</id>
+								<goals>
+									<goal>jar-no-fork</goal>
+								</goals>
+							</execution>
+						</executions>
+					</plugin>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-javadoc-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>attach-javadocs</id>
+								<goals>
+									<goal>jar</goal>
+								</goals>
+							</execution>
+						</executions>
+						<configuration>
+							<!-- the web3j wrappers are generated code without complete Javadoc -->
+							<doclint>none</doclint>
+							<quiet>true</quiet>
+						</configuration>
+					</plugin>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-gpg-plugin</artifactId>
+						<version>${maven-gpg-plugin.version}</version>
+						<executions>
+							<execution>
+								<id>sign-artifacts</id>
+								<phase>verify</phase>
+								<goals>
+									<goal>sign</goal>
+								</goals>
+								<configuration>
+									<gpgArguments>
+										<arg>--pinentry-mode</arg>
+										<arg>loopback</arg>
+									</gpgArguments>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+					<plugin>
+						<groupId>org.sonatype.central</groupId>
+						<artifactId>central-publishing-maven-plugin</artifactId>
+						<version>${central-publishing-maven-plugin.version}</version>
+						<extensions>true</extensions>
+						<configuration>
+							<publishingServerId>central</publishingServerId>
+							<autoPublish>true</autoPublish>
+							<waitUntil>published</waitUntil>
+						</configuration>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 
 </project>
