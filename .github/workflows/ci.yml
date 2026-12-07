@@ -6,6 +6,8 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+  # also run by the release workflow before publishing
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}

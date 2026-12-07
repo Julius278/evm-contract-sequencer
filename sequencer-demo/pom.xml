@@ -116,7 +116,7 @@
 				<groupId>org.web3j</groupId>
 				<artifactId>web3j-maven-plugin</artifactId>
 				<configuration>
-					<packageName>com.julius.sequencer.demo.contracts</packageName>
+					<packageName>io.github.julius278.sequencer.demo.contracts</packageName>
 					<sourceDestination>${project.build.directory}/generated-sources/contracts</sourceDestination>
 					<soliditySourceFiles>
 						<directory>${project.build.directory}/contracts</directory>

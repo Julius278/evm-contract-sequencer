@@ -226,8 +226,40 @@ investorB). Never use them on a real network.
 | `sequencer-demo/contracts/ISDC.sol`, `IERC20Settlement.sol` | unchanged from [finmath-smart-financial-contracts](https://github.com/finmath/smart-financial-contracts/tree/main/solidity/derivatives/contracts/sdc) (CC0-1.0) |
 | `sequencer-demo/contracts/SmartBond.sol` | based on `SmartBondContract.sol` from the same repository, changes listed in the header comment |
 | `sequencer-demo/contracts/SettlementToken.sol` | own implementation of `IERC20Settlement`, modelled after `ERC20Settlement.sol` |
-| `sequencer-contracts/contracts/*.sol` (incl. `SequencerRegistry.sol`), `sequencer-demo/contracts/SmartBondFactory.sol` | own implementation; ownership via OpenZeppelin `Ownable2Step` (MIT) |
+| `sequencer-contracts/contracts/*.sol` (incl. `SequencerRegistry.sol`), `sequencer-demo/contracts/SmartBondFactory.sol` | own implementation; ownership via OpenZeppelin `Ownable2Step` (MIT); the interfaces `I*.sol` are CC0-1.0 |
 | `sequencer-contracts/vendor/@openzeppelin/contracts/**` | unchanged copy of `Ownable.sol`, `Ownable2Step.sol`, `Context.sol` from `@openzeppelin/contracts` 5.1.0 (MIT) for the Maven build; npm / Hardhat builds use their own `@openzeppelin/contracts` |
+
+## License
+
+- Apache License 2.0 ([`LICENSE`](LICENSE)) for the Java, JavaScript and Solidity code, the skill and the docs.
+- **CC0-1.0** ([`LICENSES/CC0-1.0.txt`](LICENSES/CC0-1.0.txt)) for the Solidity interfaces `IContractSequencer`,
+  `ISequencerXmlRenderer`, `ISequencerReference` and `ISequencerRegistry`, so that anybody can implement them and
+  they can be taken over into an ERC unchanged.
+- Copied third-party files keep their license (see "Origin of the contracts"); the SPDX header of each
+  Solidity file is authoritative.
+
+## Releasing
+
+Releases publish `evm-contract-sequencer-parent`, `evm-contract-sequencer-contracts` and
+`evm-contract-sequencer-spring-boot-starter` to Maven Central under `io.github.julius278`.
+
+**Usual way: Actions → "Prepare release" → Run workflow (on `main`)** (`.github/workflows/prepare-release.yml`):
+1. runs the complete CI on `main`;
+2. commits the release version (default: the current version without `-SNAPSHOT`, e.g. `0.1.0`) and tags it `v0.1.0`;
+3. commits the next development version (default: next minor, e.g. `0.2.0-SNAPSHOT`);
+4. pushes both commits and the tag to `main` in one atomic push (fails without changes if `main` moved meanwhile);
+5. starts the "Release" workflow on the tag.
+
+Both versions can be overridden as inputs (e.g. `1.0.0` and `1.1.0-SNAPSHOT`, or a patch release `0.1.1`).
+
+**Release workflow** (`.github/workflows/release.yml`), also started by pushing a tag yourself
+(`git tag v0.1.0 && git push origin v0.1.0`):
+- The version comes from the tag; it runs on version tags only.
+- The complete CI (Hardhat and Maven with integration tests) runs first; only then the publish job starts.
+- The publish job uses the GitHub environment `maven-central` (secrets `CENTRAL_TOKEN_USERNAME`,
+  `CENTRAL_TOKEN_PASSWORD`, `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`; deployments only from `v*` tags).
+- It builds sources and javadoc jars, signs everything with GPG and uploads via the Central Portal
+  (`mvn -P release deploy`). A version on Maven Central cannot be changed or deleted.
 
 ## Security
 
