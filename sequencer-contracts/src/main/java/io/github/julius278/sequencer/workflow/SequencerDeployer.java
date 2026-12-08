@@ -68,6 +68,14 @@ public class SequencerDeployer {
 		sequencer.bindCodehash(codehash, workflowId).send();
 	}
 
+	/**
+	 * Workflow for every target without a contract or codehash binding (lowest precedence); empty id removes it.
+	 * Only for a sequencer that serves one product type: every address is then evaluated with this workflow.
+	 */
+	public void setDefaultWorkflow(ContractSequencer sequencer, String workflowId) throws Exception {
+		sequencer.setDefaultWorkflow(workflowId).send();
+	}
+
 	/** Binds a single existing contract to the workflow (takes precedence over the codehash binding). */
 	public void bindContract(ContractSequencer sequencer, String contract, String workflowId) throws Exception {
 		sequencer.bindContract(contract, workflowId).send();

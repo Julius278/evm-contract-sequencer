@@ -199,7 +199,7 @@ Current sizes:
 
 | Contract | Size |
 |---|---|
-| ContractSequencer | 23.3 KiB |
+| ContractSequencer | 23.6 KiB |
 | SequencerXmlRenderer | 15.2 KiB |
 | SmartBond | 14.6 KiB |
 | SequencerRegistry | 1.4 KiB |

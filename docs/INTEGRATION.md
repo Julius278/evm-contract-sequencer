@@ -194,7 +194,8 @@ instance, so each one would need its own `bindContract` transaction. Two alterna
   codehash binding, so `evaluate`, `evaluateXml` and `nextStep` work for all products of a sequencer that serves
   one product type, with one transaction in total. Lowest precedence: `bindContract` > `bindCodehash` > default.
   `setDefaultWorkflow("")` removes it; `defaultWorkflowId()` reads it. With a default, `hasWorkflow` is true for
-  every address.
+  every address. Use it only on a sequencer that serves exactly one product type, and check the origin of a
+  product in the frontend (see section 9). Java: `deployer.setDefaultWorkflow(sequencer, workflowId)`.
 - **Explicit workflow per call:** `evaluateXmlWith(workflowId, target, caller, onlyEnabled)`,
   `evaluateWith(workflowId, target, caller)` and `nextStepWith(workflowId, target, caller)` ignore the binding
   and write nothing. The Spring Boot endpoint takes `workflow=<id>` for this (section 5).
@@ -284,7 +285,8 @@ sequencer:
     `sequencer.sequencer-address`, then `sequencer.factory-address`.
 - **Choosing the workflow:** by default the sequencer uses the workflow bound to the product (`bindContract` /
   `bindCodehash`, otherwise its `setDefaultWorkflow`); without any of them the request fails with 422
-  `No workflow bound to target`. With `workflow=<id>` the product
+  `No workflow bound to target`. With a default workflow, an address that is no such product fails with 422
+  `State read failed` instead (its state view cannot be read). With `workflow=<id>` the product
   is evaluated with that workflow instead (`evaluateXmlWith`, read-only, no binding needed); combinable with
   `sequencer` and `registry`. An unknown id fails with 422 `Unknown workflow`.
 - **Registry keyed by factory:** if your registry maps factories (not products) to sequencers, resolve the
@@ -418,6 +420,11 @@ example:
 
 `bindContract` (binding one address) avoids the problem for single contracts, but not for clones created by a
 factory, which have to be bound by codehash.
+
+**Default workflow.** With `setDefaultWorkflow`, the sequencer evaluates **every address** that has no binding,
+not only contracts with your code. Any contract that happens to offer the views of the workflow (e.g.
+`processState()`) is evaluated like a product, including the steps a user could sign. The origin check above is
+therefore mandatory with a default workflow; the sequencer response alone says nothing about the contract.
 
 **Steps on other contracts.** With `evmstate:callee`, users sign transactions against an address that the
 product returns (e.g. `paymentContract()`). The origin check above therefore also covers these steps: a fake

@@ -145,8 +145,15 @@ describe("ContractSequencer", function () {
       await v2.defineWorkflow(other);
       await v2.bindContract(target, "other");
       expect(await v2.workflowOf(target)).to.equal("other");
+      // codehash binding: a second bond (same clone code, no contract binding) follows it, not the default
+      const { bond: bond2 } = await createBond(system);
+      expect(await v2.workflowOf(await bond2.getAddress())).to.equal("smart-bond");
       await v2.bindCodehash(ethers.keccak256(await ethers.provider.getCode(target)), "other");
+      expect(await v2.workflowOf(await bond2.getAddress())).to.equal("other");
+      // anything else still gets the default
       expect(await v2.workflowOf(system.outsider.address)).to.equal("smart-bond");
+      // an address without the state view fails on the state read instead of "No workflow bound to target"
+      await expect(v2.evaluate(system.outsider.address, caller)).to.be.revertedWith("State read failed");
 
       await expect(v2.setDefaultWorkflow("")).to.emit(v2, "DefaultWorkflowSet").withArgs("");
       expect(await v2.defaultWorkflowId()).to.equal("");
