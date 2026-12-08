@@ -9,6 +9,8 @@ Versions refer to the Maven artifacts `io.github.julius278:evm-contract-sequence
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 ### Added
 - Canonical artifacts `sequencer-contracts/artifacts/*.json` (ABI, bytecode, compiler settings) of
   `ContractSequencer`, `SequencerXmlRenderer` and `SequencerRegistry`, built by `npm run build:artifacts` and
@@ -87,6 +89,7 @@ First release on Maven Central (`evm-contract-sequencer-parent`, `-contracts`, `
   not published yet.
 - Demo (SmartBond, ERC-6123), admin UI, AI skill for writing workflow XML, CI and release workflows.
 
-[Unreleased]: https://github.com/Julius278/evm-contract-sequencer/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Julius278/evm-contract-sequencer/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Julius278/evm-contract-sequencer/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Julius278/evm-contract-sequencer/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Julius278/evm-contract-sequencer/releases/tag/v0.1.0
