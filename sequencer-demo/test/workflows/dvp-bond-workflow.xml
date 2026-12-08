@@ -9,6 +9,7 @@
   arg: $caller, $self (the product address), a number, or a view without arguments on the product whose
     32-byte result is passed, e.g. arg="currentTransferId()(uint256)".
   value="$self": parameter with the product address (e.g. the callback of the payment contract).
+  readonly="true": the suggested value is shown but cannot be changed (ids, parties and amounts of the transfer).
   Settlement (completeInception, settle) is done by the payment operator, so there is no step for it.
 -->
 <wf:workflow
@@ -30,7 +31,7 @@
     <wf:steps>
         <wf:step id="inceptAssetTransfer" label="Incept the delivery of the bond" from="Undelivered" to="Undelivered"
                  roles="buyer" transact="inceptTransfer(uint256,bytes)">
-            <wf:param type="uint256" name="id" evmstate:call="currentTransferId()(uint256)"/>
+            <wf:param type="uint256" name="id" evmstate:call="currentTransferId()(uint256)" readonly="true"/>
             <wf:param type="bytes" name="transaction" description="Transaction data of the exchange"/>
             <wf:guard evmstate:call="lockState()(uint8)" op="eq" value="0" description="No transfer active"/>
         </wf:step>
@@ -38,12 +39,12 @@
         <wf:step id="inceptPaymentTransfer" label="Incept the payment" from="Undelivered" to="Undelivered"
                  roles="issuer" transact="inceptTransfer(uint256,int256,address,address,bytes,address)"
                  evmstate:callee="paymentContract()(address)">
-            <wf:param type="uint256" name="id" evmstate:call="currentTransferId()(uint256)"/>
-            <wf:param type="int256" name="amount" evmstate:call="paymentAmount()(int256)"/>
-            <wf:param type="address" name="from" evmstate:call="buyer()(address)"/>
-            <wf:param type="address" name="to" evmstate:call="issuer()(address)"/>
+            <wf:param type="uint256" name="id" evmstate:call="currentTransferId()(uint256)" readonly="true"/>
+            <wf:param type="int256" name="amount" evmstate:call="paymentAmount()(int256)" readonly="true"/>
+            <wf:param type="address" name="from" evmstate:call="buyer()(address)" readonly="true"/>
+            <wf:param type="address" name="to" evmstate:call="issuer()(address)" readonly="true"/>
             <wf:param type="bytes" name="transaction" description="Same transaction data as the asset transfer"/>
-            <wf:param type="address" name="callback" value="$self"/>
+            <wf:param type="address" name="callback" value="$self" readonly="true"/>
             <wf:guard evmstate:call="lockState()(uint8)" op="eq" value="1" description="Asset transfer incepted"/>
             <wf:guard on="callee" evmstate:call="paymentStatus(uint256)(uint8)" arg="currentTransferId()(uint256)"
                       op="eq" value="0" description="Payment not incepted yet"/>
@@ -51,7 +52,7 @@
 
         <wf:step id="approvePayment" label="Approve the payment" from="Undelivered" to="Undelivered"
                  roles="buyer" transact="approvePayment(uint256)" evmstate:callee="paymentContract()(address)">
-            <wf:param type="uint256" name="id" evmstate:call="currentTransferId()(uint256)"/>
+            <wf:param type="uint256" name="id" evmstate:call="currentTransferId()(uint256)" readonly="true"/>
             <wf:guard on="callee" evmstate:call="paymentStatus(uint256)(uint8)" arg="currentTransferId()(uint256)"
                       op="eq" value="2" description="Payment ready"/>
             <wf:guard on="callee" evmstate:call="isApproved(uint256)(bool)" arg="currentTransferId()(uint256)"

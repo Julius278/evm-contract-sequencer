@@ -100,7 +100,7 @@ describe("Step callee (evmstate:callee): steps on a second contract, e.g. an ext
     expect(xml).to.include(`<seq:step id="inceptPaymentTransfer" label="Incept the payment" transact="inceptTransfer(uint256,int256,address,address,bytes,address)" to="Undelivered" enabled="true" next="true" optional="false" callee="${lower(await payment.getAddress())}" evmstate:callee="paymentContract()(address)">`);
     expect(xml).to.include(`<seq:step id="inceptAssetTransfer" label="Incept the delivery of the bond" transact="inceptTransfer(uint256,bytes)" to="Undelivered" enabled="false" next="false" optional="false" callee="${lower(await bond.getAddress())}">`);
     expect(xml).to.include('<seq:guard evmstate:call="paymentStatus(uint256)(uint8)" on="callee" op="eq" value="0" actual="0" satisfied="true">');
-    expect(xml).to.include(`<seq:param type="address" name="callback" required="true" value="${lower(await bond.getAddress())}"/>`);
+    expect(xml).to.include(`<seq:param type="address" name="callback" required="true" readonly="true" value="${lower(await bond.getAddress())}"/>`);
   });
 
   it("does not enable a step whose callee cannot be read", async function () {

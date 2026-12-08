@@ -50,15 +50,16 @@ public record WorkflowDefinition(
 	 * @param byReference only the reference (call) is returned, never the value
 	 * @param required    the client must provide a value (always true for transaction parameters)
 	 * @param onCallee    the read runs on the step's callee instead of the product
+	 * @param readOnly    the client shows the suggested value but must not let the user change it
 	 */
 	public record Param(String type, String name, String description, String call, ArgKind argKind, BigInteger arg,
-			String argCall, String constant, boolean byReference, boolean required, boolean onCallee) {
+			String argCall, String constant, boolean byReference, boolean required, boolean onCallee, boolean readOnly) {
 
 		/** Constant value meaning the address of the evaluated product. */
 		public static final String SELF = "$self";
 
 		Param withRequired(boolean value) {
-			return new Param(type, name, description, call, argKind, arg, argCall, constant, byReference, value, onCallee);
+			return new Param(type, name, description, call, argKind, arg, argCall, constant, byReference, value, onCallee, readOnly);
 		}
 	}
 

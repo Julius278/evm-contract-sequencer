@@ -180,6 +180,8 @@ public final class WorkflowXmlParser {
 		String type = e.getAttribute("type");
 		String name = e.getAttribute("name");
 		boolean byReference = Boolean.parseBoolean(e.getAttribute("reference"));
+		// the client shows the suggested value but must not let the user change it (e.g. an identifier of the product)
+		boolean readOnly = Boolean.parseBoolean(e.getAttribute("readonly"));
 		boolean onCallee = onCallee(e, source);
 		String call = e.getAttributeNS(EVMSTATE_NS, "call");
 		if (!call.isEmpty()) {
@@ -191,8 +193,11 @@ public final class WorkflowXmlParser {
 			if (byReference && arg.kind() != ArgKind.NONE) {
 				throw new IllegalArgumentException(source + ": " + call + ": references must be reads without argument");
 			}
+			if (readOnly && byReference) {
+				throw new IllegalArgumentException(source + ": parameter " + name + ": readonly=\"true\" is not possible for a reference");
+			}
 			return new Param(type, name, e.getAttribute("description"), call, arg.kind(), arg.value(), arg.call(), null, byReference,
-					Boolean.parseBoolean(e.getAttribute("required")), onCallee);
+					Boolean.parseBoolean(e.getAttribute("required")), onCallee, readOnly);
 		}
 		if (byReference) {
 			throw new IllegalArgumentException(source + ": parameter " + name + ": reference=\"true\" needs an evmstate:call");
@@ -204,8 +209,11 @@ public final class WorkflowXmlParser {
 		if (Param.SELF.equals(constant) && !type.equals("address")) {
 			throw new IllegalArgumentException(source + ": parameter " + name + ": value=\"$self\" needs type address");
 		}
+		if (readOnly && constant == null) {
+			throw new IllegalArgumentException(source + ": parameter " + name + ": readonly=\"true\" needs a suggested value (evmstate:call or value)");
+		}
 		return new Param(type, name, e.getAttribute("description"), null, ArgKind.NONE, BigInteger.ZERO, null, constant, false,
-				Boolean.parseBoolean(e.getAttribute("required")), false);
+				Boolean.parseBoolean(e.getAttribute("required")), false, readOnly);
 	}
 
 	private static Condition condition(Element e, String source) {

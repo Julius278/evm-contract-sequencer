@@ -130,6 +130,9 @@ public final class WorkflowXmlWriter {
 			if (api && p.required()) {
 				param.setAttribute("required", "true");
 			}
+			if (p.readOnly()) {
+				param.setAttribute("readonly", "true");
+			}
 		}
 	}
 

@@ -10,7 +10,8 @@ caller, an **XML document that is rendered on chain**:
 - the **status** (`ACTION_AVAILABLE`, `WAITING_FOR_OTHER_PARTY`, `WAITING_FOR_CONDITION`, `FINAL`),
 - **the next step** (first executable, non-optional step),
 - **all possible steps** with role check, guards (value read, comparison, satisfied or not) and
-  **suggested parameter values** read from the product (long values such as product terms only as reference).
+  **suggested parameter values** read from the product (long values such as product terms only as reference;
+  values the user must not change marked `readonly="true"`).
 
 The business options are defined **by the contracts only**. Backend and frontend have no product
 knowledge: the backend passes the XML through, the frontend displays it.
@@ -198,8 +199,8 @@ Current sizes:
 
 | Contract | Size |
 |---|---|
-| ContractSequencer | 23.1 KiB |
-| SequencerXmlRenderer | 15.1 KiB |
+| ContractSequencer | 23.3 KiB |
+| SequencerXmlRenderer | 15.2 KiB |
 | SmartBond | 14.6 KiB |
 | SequencerRegistry | 1.4 KiB |
 | Factory | 2.1 KiB |

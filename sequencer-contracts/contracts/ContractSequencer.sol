@@ -70,7 +70,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
     }
 
 
-    string public constant VERSION = "1.9.0";
+    string public constant VERSION = "1.10.0";
 
     address public xmlRenderer;
 
@@ -230,6 +230,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         p.byReference = param.byReference;
         p.required = param.required;
         p.onCallee = param.onCallee;
+        p.readOnly = param.readOnly;
     }
 
     /// @notice All contracts with this runtime code follow the workflow (e.g. every bond of a factory).
@@ -456,6 +457,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
             params[i].description = p.description;
             params[i].required = p.required;
             params[i].onCallee = p.onCallee;
+            params[i].readOnly = p.readOnly;
             if (p.sourceKind == SourceKind.Constant) {
                 params[i].source = "constant";
                 params[i].hasValue = true;

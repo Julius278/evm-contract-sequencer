@@ -53,6 +53,7 @@ interface IContractSequencer {
         bool byReference;         // SourceKind.Read: only the reference (call) is returned, never the value
         bool required;            // the client must provide a value (transaction parameters always are)
         bool onCallee;            // SourceKind.Read on the step's callee instead of the product
+        bool readOnly;            // the client shows the suggested value but must not let the user change it
     }
 
     /// @notice Role of a workflow definition: a condition on the caller.
@@ -120,6 +121,7 @@ interface IContractSequencer {
         bytes value;              // ABI-encoded suggested value (decode with paramType)
         bool required;
         bool onCallee;            // source is read on the step's callee (also for references)
+        bool readOnly;            // send the suggested value unchanged (e.g. an identifier of the product)
     }
 
     struct ApiResult {

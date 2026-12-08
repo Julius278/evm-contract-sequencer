@@ -302,8 +302,9 @@ The frontend needs no product knowledge. It renders the XML:
 3. **Next step:** `seq:nextStep/@ref` points to a `seq:step`.
 4. **Steps:** each `seq:step` has `enabled`, `optional`, `seq:roles`, `seq:guard`
    (`actual`/`value`/`satisfied` and the description as text) and `seq:param`.
-5. **Inputs:** prefill them with `seq:param/@value`. For `reference="true"` show the reference only and
-   send `{"evmstate:call": "<call>"}` as the argument.
+5. **Inputs:** prefill them with `seq:param/@value`. For `readonly="true"` show the value as read-only field
+   (the contract expects exactly this value, e.g. the trade id). For `reference="true"` show the reference only and
+   send `{"evmstate:call": "<call>"}` as the argument. The same applies to the parameters of `seq:api`.
 6. **Send:** `POST {base-path}/calldata` with `to` = `seq:step/@callee` (the product, or another contract for
    steps with `evmstate:callee`, e.g. a payment contract), `transact` = `seq:step/@transact` and the
    arguments, then let the wallet send `{to, data}`. References are read on `to` unless they name the

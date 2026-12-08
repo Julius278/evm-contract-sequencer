@@ -276,6 +276,6 @@ public class WorkflowPublisher {
 				: new byte[0];
 		return new ContractSequencer.Param(p.type(), p.name(), p.description(), BigInteger.valueOf(kind.ordinal()), selector,
 				BigInteger.valueOf(p.argKind().ordinal()), p.arg(), p.call() != null ? p.call() : "", constant, p.byReference(),
-				p.required(), p.onCallee());
+				p.required(), p.onCallee(), p.readOnly());
 	}
 }

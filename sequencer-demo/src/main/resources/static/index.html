@@ -57,6 +57,7 @@
   .params { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; margin-top: 10px; align-items: center; }
   .params input { width: 100%; font-family: var(--mono); font-size: 13px; }
   .params input.ref { background: var(--bg); color: var(--muted); font-style: italic; }
+  .params input[readonly] { background: var(--bg); color: var(--muted); }
   .api { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
   .hint { grid-column: 2; color: var(--muted); font-size: 12px; margin-top: -4px; }
   .msg { font-size: 13px; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -250,7 +251,7 @@
         : source ? `suggested by ${source}` : attr(p, "value") !== null ? "suggested by the workflow" : ""].filter(Boolean).join(" · ");
       const input = reference
         ? `<input id="p-${i}-${k}" class="ref" value="→ ${esc(source)}" disabled>`
-        : `<input id="p-${i}-${k}" value="${esc(attr(p, "value") ?? "")}">`;
+        : `<input id="p-${i}-${k}" value="${esc(attr(p, "value") ?? "")}"${readOnly(p)}>`;
       return `<label for="p-${i}-${k}">${esc(attr(p, "name"))}${attr(p, "required") === "true" ? " *" : ""} <code>${esc(attr(p, "type"))}</code></label>
         ${input}
         ${hint ? `<div class="hint">${esc(hint)}</div>` : ""}`;
@@ -279,7 +280,7 @@
       const source = call(p);
       const hint = [p.textContent, source ? `suggested by ${source}` : ""].filter(Boolean).join(" · ");
       return `<label for="a-${i}-${k}">${esc(attr(p, "name"))}${attr(p, "required") === "true" ? " *" : ""} <code>${esc(attr(p, "type"))}</code></label>
-        <input id="a-${i}-${k}" value="${esc(attr(p, "value") ?? "")}">
+        <input id="a-${i}-${k}" value="${esc(attr(p, "value") ?? "")}"${readOnly(p)}>
         ${hint ? `<div class="hint">${esc(hint)}</div>` : ""}`;
     }).join("");
     return `<div class="api">
@@ -296,6 +297,9 @@
     const known = { target: attr(root, "target"), caller: attr(root, "caller") || "", ...values };
     return attr(api, "url").replace(/\{([^}]*)\}/g, (m, name) => (name in known ? encodeURIComponent(known[name]) : m));
   }
+
+  /** readonly="true": the value comes from the chain or the workflow and is sent unchanged (e.g. the trade id). */
+  const readOnly = (p) => (attr(p, "readonly") === "true" ? ' readonly title="set by the contract, not editable"' : "");
 
   /**
    * Contract the step is sent to: the product, or another contract (evmstate:callee, e.g. a payment contract).
