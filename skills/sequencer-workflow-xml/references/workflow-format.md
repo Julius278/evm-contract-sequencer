@@ -101,6 +101,7 @@ roles is satisfied.
 | `arg` | if the read has one input | as for conditions: `$caller`, `$self`, a number or an argument-free view on the product |
 | `value` | no | constant suggested value (ABI-encoded with `type` at publication); `$self` = the product address (type `address`), e.g. the callback the other contract calls back |
 | `required` | no | `true`: the client must provide a value. Relevant for API parameters; transaction parameters are always required (and rendered with `required="true"`). |
+| `readonly` | no | `true`: the client shows the suggested value but the user cannot change it (like HTML `<input readonly>`), e.g. identifiers, parties and amounts that the contract expects exactly. Needs an `evmstate:call` (not a reference) or a `value`. For transaction and API parameters. Only a hint for the user interface: the contract must still check the value. |
 | `reference` | no | `true`: only the reference is returned, never the value; requires an `evmstate:call` **without** input; the client sends `{"evmstate:call": "..."}` and the value is read from the product when the transaction is encoded. Use it for product terms, documents and long strings. |
 
 No `evmstate:call` and no `value` = user input.

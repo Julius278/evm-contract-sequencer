@@ -78,9 +78,9 @@ class WorkflowXmlParserTest {
 		// selector of the Solidity signature: web3j encodes the nested structs as the expected tuple types
 		String selector = org.web3j.crypto.Hash.sha3String(
 				"defineWorkflow((string,string,bytes4,string,string[],uint256,(string,(bytes4,uint8,uint256,uint8,uint8,uint256,string,string,bool))[],"
-						+ "(string,string,string,uint256,uint8,uint256,bool,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool,bool,bool)[],"
+						+ "(string,string,string,uint256,uint8,uint256,bool,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool,bool,bool,bool)[],"
 						+ "(bytes4,uint8,uint256,uint8,uint8,uint256,string,string,bool)[],"
-						+ "(string,string,string,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool,bool,bool)[]),bytes4,string)[]))").substring(0, 10);
+						+ "(string,string,string,(string,string,string,uint8,bytes4,uint8,uint256,string,bytes,bool,bool,bool,bool)[]),bytes4,string)[]))").substring(0, 10);
 		assertThat(data).startsWith(selector);
 	}
 
@@ -169,6 +169,26 @@ class WorkflowXmlParserTest {
 				<wf:state evmstate:call="state()(uint8)"><wf:value index="0" name="A"/></wf:state>
 				<wf:steps><wf:step id="s" from="A" to="A" transact="go(uint256)"/></wf:steps>"""))
 				.hasMessageContaining("params do not match");
+	}
+
+	@Test
+	void parsesReadOnlyParametersAndRejectsThemWithoutSuggestedValue() throws Exception {
+		WorkflowDefinition wf = smartBond();
+		var confirm = wf.steps().stream().filter(s -> s.id().equals("confirmSubscription")).findFirst().orElseThrow();
+		assertThat(confirm.params()).extracting(WorkflowDefinition.Param::readOnly).containsExactly(true, false, true, true, true);
+		var subscribe = wf.steps().stream().filter(s -> s.id().equals("subscribe")).findFirst().orElseThrow();
+		assertThat(subscribe.api().params()).extracting(WorkflowDefinition.Param::readOnly).containsExactly(false, false, true);
+		assertThat(WorkflowPublisher.toContract(subscribe.api().params().get(2)).readOnly).isTrue();
+		assertThat(WorkflowXmlParser.parse(new ByteArrayInputStream(WorkflowXmlWriter.write(wf).getBytes(StandardCharsets.UTF_8)), "written")
+				.steps()).isEqualTo(wf.steps());
+
+		String step = """
+				<wf:state evmstate:call="processState()(uint8)"><wf:value index="0" name="A"/></wf:state>
+				<wf:steps><wf:step id="s" from="A" to="A" transact="go(uint256)">%s</wf:step></wf:steps>""";
+		assertThatThrownBy(() -> parse(step.formatted("<wf:param type=\"uint256\" name=\"x\" readonly=\"true\"/>")))
+				.hasMessageContaining("readonly=\"true\" needs a suggested value");
+		assertThat(parse(step.formatted("<wf:param type=\"uint256\" name=\"x\" value=\"7\" readonly=\"true\"/>")).steps().get(0)
+				.params().get(0).readOnly()).isTrue();
 	}
 
 	private static WorkflowDefinition parse(String body) {

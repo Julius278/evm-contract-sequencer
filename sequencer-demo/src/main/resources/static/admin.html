@@ -110,7 +110,7 @@
       </div>
       <p class="sub" style="margin:10px 0 6px">Parameters (placeholders in the URL: <code>{target}</code>, <code>{caller}</code>, <code>{parameterName}</code>)</p>
       <table class="params">
-        <thead><tr><th>Name</th><th>Type</th><th>Description</th><th>Required</th><th>Source</th><th>evmstate:call</th><th>arg</th><th>Value</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Type</th><th>Description</th><th>Required</th><th>Read-only</th><th>Source</th><th>evmstate:call</th><th>arg</th><th>Value</th><th></th></tr></thead>
         <tbody id="apiParams"></tbody>
       </table>
       <div class="row" style="margin-top:10px">
@@ -245,6 +245,7 @@
       <td><input data-f="type" value="${esc(p.type || "string")}" aria-label="type" class="mono"></td>
       <td><input data-f="description" value="${esc(p.description)}" aria-label="description"></td>
       <td class="narrow"><input type="checkbox" data-f="required" ${p.required ? "checked" : ""} aria-label="required"></td>
+      <td class="narrow"><input type="checkbox" data-f="readOnly" ${p.readOnly ? "checked" : ""} aria-label="read-only" title="the suggested value is shown but cannot be changed"></td>
       <td class="narrow"><select data-f="source" aria-label="source">${["input", "read", "reference", "constant"].map((x) => `<option ${x === source ? "selected" : ""}>${x}</option>`).join("")}</select></td>
       <td><input data-f="call" value="${esc(p.call)}" aria-label="evmstate:call" class="mono" placeholder="view()(type)"></td>
       <td class="narrow"><input data-f="arg" value="${esc(p.arg)}" aria-label="arg" class="mono" style="width:80px" placeholder="$caller"></td>
@@ -263,7 +264,8 @@
       return `  <wf:param${a("type", f("type").value.trim())}${a("name", f("name").value.trim())}${a("description", f("description").value)}`
         + (read && tr.dataset.on === "callee" ? ' on="callee"' : "")
         + (read ? `${a("evmstate:call", f("call").value.trim())}${a("arg", f("arg").value.trim())}${source === "reference" ? ' reference="true"' : ""}` : "")
-        + (source === "constant" ? ` value="${esc(f("value").value)}"` : "") + (f("required").checked ? ' required="true"' : "") + "/>";
+        + (source === "constant" ? ` value="${esc(f("value").value)}"` : "") + (f("required").checked ? ' required="true"' : "")
+        + (f("readOnly").checked ? ' readonly="true"' : "") + "/>";
     });
     return `<wf:api${a("method", $("apiMethod").value)}${a("url", $("apiUrl").value.trim())}${a("description", $("apiDescription").value)}>\n${params.join("\n")}\n</wf:api>`;
   }

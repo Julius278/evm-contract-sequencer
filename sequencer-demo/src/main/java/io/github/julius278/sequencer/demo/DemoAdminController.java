@@ -187,6 +187,7 @@ public class DemoAdminController {
 		param.put("name", p.name());
 		param.put("description", p.description());
 		param.put("required", p.required());
+		param.put("readOnly", p.readOnly());
 		param.put("source", p.call() != null ? (p.byReference() ? "reference" : "read") : p.constant() != null ? "constant" : "input");
 		param.put("call", p.call());
 		param.put("arg", io.github.julius278.sequencer.workflow.WorkflowXmlWriter.argText(p.argKind(), p.arg(), p.argCall()));

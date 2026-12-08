@@ -76,7 +76,9 @@ function parseParam(node) {
     sourceKind: SourceKind.None, selector: "0x00000000", argKind: ArgKind.None, arg: 0n, call: "", constantValue: "0x",
     byReference: node["@_reference"] === "true",
     required: node["@_required"] === "true",
-    onCallee: parseOn(node)
+    onCallee: parseOn(node),
+    // the client shows the suggested value but must not let the user change it (e.g. an identifier of the product)
+    readOnly: node["@_readonly"] === "true"
   };
   const call = node["@_evmstate:call"];
   if (call !== undefined) {
@@ -98,6 +100,9 @@ function parseParam(node) {
   } else if (node["@_value"] !== undefined) {
     param.sourceKind = SourceKind.Constant;
     param.constantValue = ethers.AbiCoder.defaultAbiCoder().encode([param.paramType], [node["@_value"]]);
+  }
+  if (param.readOnly && (param.byReference || param.sourceKind === SourceKind.None)) {
+    throw new Error(`Parameter ${param.name}: readonly="true" needs a suggested value (evmstate:call or value), not a reference or user input`);
   }
   return param;
 }

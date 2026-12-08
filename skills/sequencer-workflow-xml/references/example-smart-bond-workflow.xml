@@ -13,6 +13,8 @@
     ABI-encoded value, so frontends can prefill the transaction without knowing the product.
     reference="true": the value (e.g. the product terms) is never returned, only the evmstate:call;
     the client passes the reference and it is resolved on the product when the transaction is encoded.
+    readonly="true": the suggested value is shown but the user cannot change it (e.g. the arguments of a
+    pending trade that the confirmation must repeat exactly).
 
   API endpoint: <wf:api method url description> inside a step offers an HTTP call in addition to the
     transaction, with its own wf:param list (may differ from the transaction parameters). Placeholders in
@@ -66,15 +68,15 @@
                  from="IssuancePhase" to="IssuancePhase" roles="confirmer"
                  transact="confirmTrade(address,string,int256,int256,string)">
             <wf:param type="address" name="withParty" description="Party that incepted the trade"
-                      evmstate:call="confirmationWithParty(address)(address)" arg="$caller"/>
+                      evmstate:call="confirmationWithParty(address)(address)" arg="$caller" readonly="true"/>
             <wf:param type="string" name="tradeData" description="Product terms of the bond"
                       evmstate:call="securityData()(string)" reference="true"/>
             <wf:param type="int256" name="position" description="Position from the confirming party's view"
-                      evmstate:call="confirmationPosition(address)(int256)" arg="$caller"/>
+                      evmstate:call="confirmationPosition(address)(int256)" arg="$caller" readonly="true"/>
             <wf:param type="int256" name="paymentAmount" description="Payment from the confirming party's view (negative = pays)"
-                      evmstate:call="confirmationPaymentAmount(address)(int256)" arg="$caller"/>
+                      evmstate:call="confirmationPaymentAmount(address)(int256)" arg="$caller" readonly="true"/>
             <wf:param type="string" name="initialSettlementData" description="Settlement reference of the inception"
-                      evmstate:call="confirmationSettlementData(address)(string)" arg="$caller"/>
+                      evmstate:call="confirmationSettlementData(address)(string)" arg="$caller" readonly="true"/>
             <wf:guard evmstate:call="pendingTradeCount()(uint256)" op="gt" value="0"
                       description="Subscription waiting for confirmation"/>
         </wf:step>
@@ -82,12 +84,12 @@
                  from="IssuancePhase" to="IssuancePhase" roles="investor"
                  transact="inceptTrade(address,string,int256,int256,string)">
             <wf:param type="address" name="withParty" description="Issuer of the bond (seller in the subscription)"
-                      evmstate:call="issuer()(address)"/>
+                      evmstate:call="issuer()(address)" readonly="true"/>
             <wf:param type="string" name="tradeData" description="Product terms of the bond"
                       evmstate:call="securityData()(string)" reference="true"/>
             <wf:param type="int256" name="position" description="Notional to subscribe (positive = buy)"/>
             <wf:param type="int256" name="paymentAmount" description="Price to pay in settlement tokens, negative (= you pay)"/>
-            <wf:param type="string" name="initialSettlementData" description="Settlement reference" value="subscription"/>
+            <wf:param type="string" name="initialSettlementData" description="Settlement reference" value="subscription" readonly="true"/>
             <wf:guard evmstate:call="remainingVolume()(uint256)" op="gt" value="0"
                       description="Issuance volume not exhausted"/>
             <!-- Alternative to the transaction: request the subscription through the issuer's onboarding API
@@ -97,7 +99,7 @@
                 <wf:param type="uint256" name="notional" description="Notional to subscribe" required="true"/>
                 <wf:param type="string" name="email" description="Contact e-mail for the KYC check" required="true"/>
                 <wf:param type="string" name="securityId" description="Security to subscribe"
-                          evmstate:call="securityId()(string)"/>
+                          evmstate:call="securityId()(string)" readonly="true"/>
             </wf:api>
         </wf:step>
         <wf:step id="terminateIssuancePhase" label="Close the issuance and issue the bond"
@@ -135,15 +137,15 @@
                  from="Issued" to="Issued" roles="confirmer" optional="true"
                  transact="confirmTrade(address,string,int256,int256,string)">
             <wf:param type="address" name="withParty" description="Party that incepted the trade"
-                      evmstate:call="confirmationWithParty(address)(address)" arg="$caller"/>
+                      evmstate:call="confirmationWithParty(address)(address)" arg="$caller" readonly="true"/>
             <wf:param type="string" name="tradeData" description="Product terms of the bond"
                       evmstate:call="securityData()(string)" reference="true"/>
             <wf:param type="int256" name="position" description="Position from the confirming party's view"
-                      evmstate:call="confirmationPosition(address)(int256)" arg="$caller"/>
+                      evmstate:call="confirmationPosition(address)(int256)" arg="$caller" readonly="true"/>
             <wf:param type="int256" name="paymentAmount" description="Payment from the confirming party's view (negative = pays)"
-                      evmstate:call="confirmationPaymentAmount(address)(int256)" arg="$caller"/>
+                      evmstate:call="confirmationPaymentAmount(address)(int256)" arg="$caller" readonly="true"/>
             <wf:param type="string" name="initialSettlementData" description="Settlement reference of the inception"
-                      evmstate:call="confirmationSettlementData(address)(string)" arg="$caller"/>
+                      evmstate:call="confirmationSettlementData(address)(string)" arg="$caller" readonly="true"/>
             <wf:guard evmstate:call="pendingTradeCount()(uint256)" op="gt" value="0"
                       description="Trade waiting for confirmation"/>
         </wf:step>

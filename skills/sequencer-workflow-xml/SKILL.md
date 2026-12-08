@@ -74,6 +74,11 @@ only names the contract, find the file. If an ABI or a Hardhat artifact exists, 
      The read must take no argument. The client sends `{"evmstate:call": "..."}` and the value is
      read from the product when the transaction is encoded.
    - No source = user input; say in `description` what to enter (sign conventions, units).
+   - **`readonly="true"`** on suggested values the user must not change, because the contract accepts only
+     exactly this value: the arguments of a pending trade that a confirmation repeats, identifiers
+     (`tradeId()`, `currentTransferId()`), counterparties fixed by the product (`issuer()`), fixed constants,
+     `$self`. Leave values editable that are only a proposal (amounts the user chooses). Same for `wf:api`
+     parameters. It needs a source (read or `value`); it is a UI hint, the contract must still validate.
 
 6. **Other contracts (optional).** Check whether the product depends on other contracts for some steps,
    e.g. an external payment contract for delivery versus payment, an escrow or an asset token. Signs:

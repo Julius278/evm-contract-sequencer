@@ -485,12 +485,12 @@ describe("ContractSequencer", function () {
       expect(xml).to.include("<seq:status>ACTION_AVAILABLE</seq:status>");
       expect(xml).to.include('<seq:nextStep ref="confirmSubscription" transact="confirmTrade(address,string,int256,int256,string)"/>');
       // suggested values read from the product, decoded by type and XML-escaped
-      expect(xml).to.include(`<seq:param type="address" name="withParty" evmstate:call="confirmationWithParty(address)(address)" required="true" value="${lower(investorA.address)}">`);
+      expect(xml).to.include(`<seq:param type="address" name="withParty" evmstate:call="confirmationWithParty(address)(address)" required="true" readonly="true" value="${lower(investorA.address)}">`);
       // product terms only as reference: no value, no text anywhere in the XML
       expect(xml).to.include('<seq:param type="string" name="tradeData" evmstate:call="securityData()(string)" reference="true" required="true">Product terms of the bond</seq:param>');
       expect(xml).not.to.include("BondTerms");
-      expect(xml).to.include('name="paymentAmount" evmstate:call="confirmationPaymentAmount(address)(int256)" required="true" value="600"');
-      expect(xml).to.include('name="position" evmstate:call="confirmationPosition(address)(int256)" required="true" value="-600"');
+      expect(xml).to.include('name="paymentAmount" evmstate:call="confirmationPaymentAmount(address)(int256)" required="true" readonly="true" value="600"');
+      expect(xml).to.include('name="position" evmstate:call="confirmationPosition(address)(int256)" required="true" readonly="true" value="-600"');
       expect(xml).to.include('<seq:guard evmstate:call="totalSubscribed()(uint256)" op="gt" value="0" actual="0" satisfied="false">At least one subscription settled</seq:guard>');
       expect(xml).to.include('<seq:roles checked="true" satisfied="false">');
       expect(xml).to.match(/timestamp="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"/);
@@ -579,6 +579,28 @@ describe("ContractSequencer", function () {
       expect(terms.couponDates[0]).to.equal(1798761600);
     });
 
+    it("marks values the user must not change with readonly=\"true\" (transaction and API parameters)", async function () {
+      const system = await loadFixture(deploySystem);
+      const { bond } = await createBond(system);
+      await bond.connect(system.issuer).initIssuancePhase();
+      const xml = await system.sequencer["evaluateXml(address,address)"](await bond.getAddress(), system.investorA.address);
+      const lower = (a) => a.toLowerCase();
+      // transaction parameter read on the product, constant, API parameter; user inputs stay editable
+      expect(xml).to.include(`<seq:param type="address" name="withParty" evmstate:call="issuer()(address)" required="true" readonly="true" value="${lower(system.issuer.address)}">`);
+      expect(xml).to.include('<seq:param type="string" name="initialSettlementData" required="true" readonly="true" value="subscription">');
+      expect(xml).to.include('<seq:param type="string" name="securityId" evmstate:call="securityId()(string)" readonly="true" value="DE000SEQ0001">');
+      expect(xml).to.include('<seq:param type="int256" name="position" required="true">');
+      // the flag is part of the definition, also as returned by getStepApi
+      const api = await system.sequencer.getStepApi("smart-bond", "subscribe");
+      expect(api.params.map((p) => [p.name, p.readOnly])).to.deep.equal([["notional", false], ["email", false], ["securityId", true]]);
+      // readonly needs a suggested value: not for user input or references
+      const wf = require("fs").readFileSync(path.join(__dirname, "..", "workflows", "smart-bond-workflow.xml"), "utf8");
+      expect(() => parseWorkflow(wf.replace('name="position" description="Notional to subscribe (positive = buy)"/>',
+        'name="position" description="Notional to subscribe (positive = buy)" readonly="true"/>'))).to.throw(/readonly="true" needs a suggested value/);
+      expect(() => parseWorkflow(wf.replace('evmstate:call="securityData()(string)" reference="true"/>',
+        'evmstate:call="securityData()(string)" reference="true" readonly="true"/>'))).to.throw(/readonly="true" needs a suggested value/);
+    });
+
     it("renders the optional API endpoint of a step with its own parameters", async function () {
       const system = await loadFixture(deploySystem);
       const { bond } = await createBond(system);
@@ -597,7 +619,7 @@ describe("ContractSequencer", function () {
       const xml = await system.sequencer["evaluateXml(address,address)"](target, system.investorA.address);
       expect(xml).to.include('<seq:api method="POST" url="/api/demo/onboarding/{target}/investors/{caller}/subscription-requests" description="Request the subscription via the issuer&apos;s onboarding (KYC) instead of signing it yourself">');
       expect(xml).to.include('                <seq:param type="uint256" name="notional" required="true">Notional to subscribe</seq:param>');
-      expect(xml).to.include('<seq:param type="string" name="securityId" evmstate:call="securityId()(string)" value="DE000SEQ0001">');
+      expect(xml).to.include('<seq:param type="string" name="securityId" evmstate:call="securityId()(string)" readonly="true" value="DE000SEQ0001">');
       expect(xml).to.include("            </seq:api>");
     });
 

@@ -24,7 +24,7 @@ import "./ISequencerXmlRenderer.sol";
  */
 contract SequencerXmlRenderer is ISequencerXmlRenderer {
 
-    string public constant VERSION = "1.7.0";
+    string public constant VERSION = "1.8.0";
 
     bytes16 private constant HEX = "0123456789abcdef";
 
@@ -215,6 +215,7 @@ contract SequencerXmlRenderer is ISequencerXmlRenderer {
         }
         if (p.byReference) _add(b, ' reference="true"');
         if (p.required) _add(b, ' required="true"');
+        if (p.readOnly) _add(b, ' readonly="true"');
         if (p.hasValue) {
             _add(b, ' value="');
             _esc(b, _decode(p.paramType, p.value));
