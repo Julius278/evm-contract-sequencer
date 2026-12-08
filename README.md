@@ -199,7 +199,7 @@ Current sizes:
 
 | Contract | Size |
 |---|---|
-| ContractSequencer | 23.3 KiB |
+| ContractSequencer | 23.6 KiB |
 | SequencerXmlRenderer | 15.2 KiB |
 | SmartBond | 14.6 KiB |
 | SequencerRegistry | 1.4 KiB |
@@ -230,6 +230,11 @@ investorB). Never use them on a real network.
 | `sequencer-contracts/contracts/*.sol` (incl. `SequencerRegistry.sol`), `sequencer-demo/contracts/SmartBondFactory.sol` | own implementation; ownership via OpenZeppelin `Ownable2Step` (MIT); the interfaces `I*.sol` are CC0-1.0 |
 | `sequencer-contracts/vendor/@openzeppelin/contracts/**` | unchanged copy of `Ownable.sol`, `Ownable2Step.sol`, `Context.sol` from `@openzeppelin/contracts` 5.1.0 (MIT) for the Maven build; npm / Hardhat builds use their own `@openzeppelin/contracts` |
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md). Add entries under `[Unreleased]` with each change; "Prepare release" turns the
+section into the release section.
+
 ## License
 
 - Apache License 2.0 ([`LICENSE`](LICENSE)) for the Java, JavaScript and Solidity code, the skill and the docs.
@@ -247,6 +252,8 @@ Releases publish `evm-contract-sequencer-parent`, `evm-contract-sequencer-contra
 **Usual way: Actions → "Prepare release" → Run workflow (on `main`)** (`.github/workflows/prepare-release.yml`):
 1. runs the complete CI on `main`;
 2. commits the release version (default: the current version without `-SNAPSHOT`, e.g. `0.1.0`) and tags it `v0.1.0`;
+   in the same commit, the `[Unreleased]` section of `CHANGELOG.md` becomes `[0.1.0] - <date>` with compare links
+   (`.github/scripts/changelog-release.py`; an empty section only gives a warning);
 3. commits the next development version (default: next minor, e.g. `0.2.0-SNAPSHOT`);
 4. pushes both commits and the tag to `main` in one atomic push (fails without changes if `main` moved meanwhile);
 5. starts the "Release" workflow on the tag.
@@ -261,6 +268,8 @@ Both versions can be overridden as inputs (e.g. `1.0.0` and `1.1.0-SNAPSHOT`, or
   `CENTRAL_TOKEN_PASSWORD`, `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`; deployments only from `v*` tags).
 - It builds sources and javadoc jars, signs everything with GPG and uploads via the Central Portal
   (`mvn -P release deploy`). A version on Maven Central cannot be changed or deleted.
+- Afterwards it creates a GitHub release of the tag with the `CHANGELOG.md` section of the version and the Maven
+  coordinates as notes (`.github/scripts/changelog-notes.py`); a re-run updates the notes.
 
 ## Security
 

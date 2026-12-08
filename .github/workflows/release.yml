@@ -8,6 +8,7 @@ name: Release
 #   CENTRAL_TOKEN_USERNAME, CENTRAL_TOKEN_PASSWORD  user token of central.sonatype.com
 #   GPG_PRIVATE_KEY, GPG_PASSPHRASE                 signing key (ASCII armored) and its passphrase
 # Versions on Maven Central cannot be changed or deleted: the full CI runs first.
+# After publishing, a GitHub release of the tag is created with the CHANGELOG.md section of the version.
 
 on:
   push:
@@ -44,6 +45,8 @@ jobs:
     needs: ci
     runs-on: ubuntu-latest
     environment: maven-central
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -83,3 +86,42 @@ jobs:
             echo "<version>${{ steps.version.outputs.version }}</version>"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  github-release:
+    name: GitHub release with the changelog section
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the release
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create or update the release of the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          python3 .github/scripts/changelog-notes.py "$VERSION" > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::warning::CHANGELOG.md has no entries for $VERSION"
+            echo "No changelog entries for this version." > notes.md
+          fi
+          {
+            echo ""
+            echo "### Maven Central"
+            echo ""
+            echo '```xml'
+            echo "<dependency>"
+            echo "    <groupId>io.github.julius278</groupId>"
+            echo "    <artifactId>evm-contract-sequencer-spring-boot-starter</artifactId>"
+            echo "    <version>$VERSION</version>"
+            echo "</dependency>"
+            echo '```'
+            echo ""
+            echo "Also published: \`evm-contract-sequencer-contracts\` (contracts and Java tooling), \`evm-contract-sequencer-parent\`."
+          } >> notes.md
+          # a re-run of the workflow updates the notes instead of failing
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+          fi

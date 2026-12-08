@@ -2,8 +2,8 @@ name: Prepare release
 
 # Manually triggered (Actions → Prepare release → Run workflow, on main):
 #   1. runs the complete CI on main,
-#   2. sets the release version (default: the current version without -SNAPSHOT, e.g. 0.1.0),
-#      commits it and tags it as v0.1.0,
+#   2. sets the release version (default: the current version without -SNAPSHOT, e.g. 0.1.0), turns the
+#      [Unreleased] section of CHANGELOG.md into [0.1.0] - <date>, commits both and tags it as v0.1.0,
 #   3. sets the next development version (default: next minor, e.g. 0.2.0-SNAPSHOT) and commits it,
 #   4. pushes both commits and the tag to main in one atomic push,
 #   5. starts the Release workflow on the tag, which publishes to Maven Central.
@@ -95,6 +95,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mvn -B -ntp -q versions:set -DnewVersion="$RELEASE" -DgenerateBackupPoms=false -DprocessAllModules=true
+          # CHANGELOG.md: [Unreleased] becomes [$RELEASE] - <today>, compare links against the previous tag
+          if [ -f CHANGELOG.md ]; then
+            previous=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+            python3 .github/scripts/changelog-release.py "$RELEASE" "$(date -u +%F)" "$previous"
+          fi
           git commit -am "Release $RELEASE"
           git tag -a "v$RELEASE" -m "Release $RELEASE"
           mvn -B -ntp -q versions:set -DnewVersion="$NEXT" -DgenerateBackupPoms=false -DprocessAllModules=true

@@ -172,6 +172,7 @@ interface IContractSequencer {
     event WorkflowDefined(string id);
     event CodehashBound(bytes32 indexed codehash, string workflowId);
     event ContractBound(address indexed target, string workflowId);
+    event DefaultWorkflowSet(string workflowId);
     event XmlRendererUpdated(address indexed previousRenderer, address indexed newRenderer);
     event StepApiUpdated(string workflowId, string stepId);
 
@@ -228,6 +229,9 @@ interface IContractSequencer {
 
     function workflowOf(address target) external view returns (string memory);
 
+    /// @notice Workflow used for targets without a contract or codehash binding (empty = none).
+    function defaultWorkflowId() external view returns (string memory);
+
     function workflowCount() external view returns (uint256);
 
     function workflowIdAt(uint256 index) external view returns (string memory);
@@ -263,4 +267,9 @@ interface IContractSequencer {
 
     /// @notice Explicit binding for a single contract, takes precedence over the codehash binding.
     function bindContract(address target, string calldata workflowId) external;
+
+    /// @notice Workflow for all targets without a contract or codehash binding, e.g. a sequencer serving one
+    /// product type whose contracts differ in their runtime code (immutables). Lowest precedence; empty id
+    /// removes it. With a default, hasWorkflow is true for every address.
+    function setDefaultWorkflow(string calldata workflowId) external;
 }
