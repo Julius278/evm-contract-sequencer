@@ -5,6 +5,7 @@
 //   updateStepApi(sequencer, id, step, api)  replaces the API endpoint of one step (setStepApi);
 //                                            sequencer.getStepApi(id, step) reads the current one
 // The definitions are deployment data: after publishing, the sequencer contract is the only source of the workflow.
+// Also exported (js/artifacts.js): loadArtifact(name), deployArtifact(name, args, signer) for the canonical bytecode.
 const fs = require("fs");
 const { XMLParser } = require("fast-xml-parser");
 const { ethers } = require("ethers");
@@ -352,7 +353,10 @@ async function updateStepApi(sequencer, workflowId, stepId, api, { gasMarginPerc
   return (await sequencer.setStepApi(workflowId, stepId, input, { gasLimit })).wait();
 }
 
+const { loadArtifact, deployArtifact, ARTIFACT_NAMES } = require("./artifacts");
+
 module.exports = {
   loadWorkflow, parseWorkflow, publishWorkflow, updateStepApi, toWorkflowInput, parseCall,
-  ArgKind, Op, OperandKind, SourceKind
+  ArgKind, Op, OperandKind, SourceKind,
+  loadArtifact, deployArtifact, ARTIFACT_NAMES
 };

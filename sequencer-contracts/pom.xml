@@ -36,7 +36,7 @@
 				<directory>src/main/resources</directory>
 			</resource>
 			<!-- the Solidity sources are shipped in the jar (classpath: solidity/*.sol, plus the OpenZeppelin files
-				they import under solidity/@openzeppelin/...) -->
+				they import under solidity/@openzeppelin/...), the canonical artifacts under solidity/artifacts/*.json -->
 			<resource>
 				<directory>contracts</directory>
 				<targetPath>solidity</targetPath>
@@ -48,58 +48,31 @@
 				<directory>vendor</directory>
 				<targetPath>solidity</targetPath>
 			</resource>
+			<resource>
+				<directory>artifacts</directory>
+				<targetPath>solidity/artifacts</targetPath>
+			</resource>
 		</resources>
 		<plugins>
-			<plugin>
-				<artifactId>maven-resources-plugin</artifactId>
-				<executions>
-					<execution>
-						<id>copy-contracts-to-target-contracts</id>
-						<phase>generate-sources</phase>
-						<goals>
-							<goal>copy-resources</goal>
-						</goals>
-						<configuration>
-							<encoding>UTF-8</encoding>
-							<outputDirectory>${project.build.directory}/contracts</outputDirectory>
-							<resources>
-								<resource>
-									<directory>${basedir}/contracts</directory>
-									<includes>
-										<include>*.sol</include>
-									</includes>
-								</resource>
-								<!-- OpenZeppelin Ownable2Step (copied from @openzeppelin/contracts 5.1.0, this build runs no npm) -->
-								<resource>
-									<directory>${basedir}/vendor</directory>
-									<includes>
-										<include>**/*.sol</include>
-									</includes>
-								</resource>
-							</resources>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-antrun-plugin</artifactId>
-			</plugin>
+			<!-- web3j wrappers from the committed canonical artifacts (artifacts/*.json, built by npm run build:artifacts
+			     with solc 0.8.28, viaIR, EVM paris). Maven compiles no Solidity, so the wrappers deploy exactly the
+			     bytecode of the npm package and of the demo; CI checks that artifacts/ matches the sources. -->
 			<plugin>
 				<groupId>org.web3j</groupId>
 				<artifactId>web3j-maven-plugin</artifactId>
 				<configuration>
 					<packageName>io.github.julius278.sequencer.contracts</packageName>
 					<sourceDestination>${project.build.directory}/generated-sources/contracts</sourceDestination>
+					<!-- no Solidity compilation (the plugin would otherwise compile **/*.sol with the newest solc) -->
 					<soliditySourceFiles>
-						<directory>${project.build.directory}/contracts</directory>
-						<includes>
-							<include>*.sol</include>
-						</includes>
+						<directory>${project.build.directory}/no-solidity-sources</directory>
 					</soliditySourceFiles>
-					<pathPrefixes>
-						<pathPrefix>@openzeppelin=./@openzeppelin</pathPrefix>
-					</pathPrefixes>
+					<abiSourceFiles>
+						<directory>${basedir}/artifacts</directory>
+						<includes>
+							<include>*.json</include>
+						</includes>
+					</abiSourceFiles>
 				</configuration>
 			</plugin>
 			<plugin>

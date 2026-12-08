@@ -16,7 +16,7 @@ and get the REST endpoints into a Spring Boot application by adding a Maven depe
 |---|---|---|
 | Maven: contracts and tooling | `io.github.julius278:evm-contract-sequencer-contracts` | web3j wrappers `ContractSequencer`, `SequencerXmlRenderer`; `SequencerDeployer`, `WorkflowXmlParser`, `WorkflowPublisher`; the Solidity sources on the classpath under `solidity/` |
 | Maven: Spring Boot starter | `io.github.julius278:evm-contract-sequencer-spring-boot-starter` | auto-configuration, REST endpoints, `SequencerClient` (depends on the contracts artifact) |
-| npm: contracts and tooling | `evm-contract-sequencer` (directory `sequencer-contracts/`) | `contracts/IContractSequencer.sol`, `ContractSequencer.sol`, `SequencerXmlRenderer.sol`, `ISequencerXmlRenderer.sol`, `ISequencerReference.sol`; `loadWorkflow` / `publishWorkflow` (ethers v6); CLI `sequencer-validate-workflow` |
+| npm: contracts and tooling | `evm-contract-sequencer` (directory `sequencer-contracts/`) | `contracts/IContractSequencer.sol`, `ContractSequencer.sol`, `SequencerXmlRenderer.sol`, `ISequencerXmlRenderer.sol`, `ISequencerReference.sol`; canonical artifacts `artifacts/*.json` with `deployArtifact` / `loadArtifact`; `loadWorkflow` / `publishWorkflow` (ethers v6); CLI `sequencer-validate-workflow` |
 
 The Maven artifacts are published to Maven Central (`io.github.julius278`) from version tags
 (see "Releasing" in the README). Snapshots of `main` are not published; to use the current state, install
@@ -170,13 +170,13 @@ an owner all workflows and bindings would be frozen for good.
 
 ```js
 const { ethers } = require("hardhat");
-const { loadWorkflow, publishWorkflow } = require("evm-contract-sequencer");
+const { loadWorkflow, publishWorkflow, deployArtifact } = require("evm-contract-sequencer");
 
-// make Hardhat compile the sequencer: contracts/SequencerImports.sol
-//   import "evm-contract-sequencer/contracts/ContractSequencer.sol";
-//   import "evm-contract-sequencer/contracts/SequencerXmlRenderer.sol";
-const sequencer = await ethers.deployContract("ContractSequencer");
-const renderer = await ethers.deployContract("SequencerXmlRenderer");
+// deploys the canonical bytecode of the package (artifacts/*.json: solc 0.8.28, viaIR, EVM paris),
+// the same as the Maven wrappers; no need to compile the sequencer sources in your project
+const [owner] = await ethers.getSigners();
+const sequencer = await deployArtifact("ContractSequencer", [], owner);
+const renderer = await deployArtifact("SequencerXmlRenderer", [], owner);
 await (await sequencer.setXmlRenderer(await renderer.getAddress())).wait();
 
 await publishWorkflow(sequencer, loadWorkflow("workflows/my-product-workflow.xml"));
