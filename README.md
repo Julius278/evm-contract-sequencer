@@ -230,6 +230,10 @@ investorB). Never use them on a real network.
 | `sequencer-contracts/contracts/*.sol` (incl. `SequencerRegistry.sol`), `sequencer-demo/contracts/SmartBondFactory.sol` | own implementation; ownership via OpenZeppelin `Ownable2Step` (MIT); the interfaces `I*.sol` are CC0-1.0 |
 | `sequencer-contracts/vendor/@openzeppelin/contracts/**` | unchanged copy of `Ownable.sol`, `Ownable2Step.sol`, `Context.sol` from `@openzeppelin/contracts` 5.1.0 (MIT) for the Maven build; npm / Hardhat builds use their own `@openzeppelin/contracts` |
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 - Apache License 2.0 ([`LICENSE`](LICENSE)) for the Java, JavaScript and Solidity code, the skill and the docs.
