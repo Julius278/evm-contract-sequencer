@@ -14,7 +14,7 @@ and get the REST endpoints into a Spring Boot application by adding a Maven depe
 
 | Artifact | Coordinates | Contains |
 |---|---|---|
-| Maven: contracts and tooling | `io.github.julius278:evm-contract-sequencer-contracts` | web3j wrappers `ContractSequencer`, `SequencerXmlRenderer`; `SequencerDeployer`, `WorkflowXmlParser`, `WorkflowPublisher`; the Solidity sources on the classpath under `solidity/` |
+| Maven: contracts and tooling | `io.github.julius278:evm-contract-sequencer-contracts` | web3j wrappers `ContractSequencer`, `SequencerXmlRenderer`, `SequencerRegistry` (canonical bytecode) and `IContractSequencer`, `ISequencerXmlRenderer`, `ISequencerReference`, `ISequencerRegistry` (ABI only); `SequencerDeployer`, `WorkflowXmlParser`, `WorkflowPublisher`; the Solidity sources and the canonical artifacts on the classpath under `solidity/` and `solidity/artifacts/` |
 | Maven: Spring Boot starter | `io.github.julius278:evm-contract-sequencer-spring-boot-starter` | auto-configuration, REST endpoints, `SequencerClient` (depends on the contracts artifact) |
 | npm: contracts and tooling | `evm-contract-sequencer` (directory `sequencer-contracts/`) | `contracts/IContractSequencer.sol`, `ContractSequencer.sol`, `SequencerXmlRenderer.sol`, `ISequencerXmlRenderer.sol`, `ISequencerReference.sol`; canonical artifacts `artifacts/*.json` with `deployArtifact` / `loadArtifact`; `loadWorkflow` / `publishWorkflow` (ethers v6); CLI `sequencer-validate-workflow` |
 
@@ -154,8 +154,9 @@ rules. The format is described in `skills/sequencer-workflow-xml/references/work
 
 ## 4. Deploy the sequencer and publish the workflow
 
-The sequencer is deployed **once** and then serves any number of products and workflows. The deploying
-account becomes the owner (only the owner can define workflows and bindings). Ownership uses OpenZeppelin
+The sequencer is deployed **once** and then serves any number of products and workflows. Deploy the
+**canonical bytecode** of the package (`deployArtifact` in JavaScript, `SequencerDeployer` in Java), not your own
+compilation of the sources; see section 10 for the chain requirements. The deploying account becomes the owner (only the owner can define workflows and bindings). Ownership uses OpenZeppelin
 `Ownable2Step` (also for `SequencerRegistry` and the demo factory): `transferOwnership(newOwner)` only nominates
 the new owner, who has to call `acceptOwnership()`. A mistyped address therefore never takes over. Hand the
 ownership to a multisig or timelock for production. `renounceOwnership()` is disabled (it reverts): without
@@ -432,6 +433,48 @@ product can name any contract. Optionally keep an allowlist of the payment contr
 
 **Ownership.** Sequencer, registry and factory use `Ownable2Step` (see section 4). Whoever owns the sequencer
 decides which steps, guards and API URLs all frontends see, so keep the key in a multisig or timelock.
+
+## 10. Bytecode, chain requirements and upgrading
+
+**Deploy the canonical bytecode.** `ContractSequencer`, `SequencerXmlRenderer` and `SequencerRegistry` are compiled
+once in this repository with fixed settings and shipped as `artifacts/*.json` (npm package) and in the web3j
+wrappers (Maven). npm `deployArtifact`, Java `SequencerDeployer` / `ContractSequencer.deploy` deploy exactly
+this bytecode, the one the tests of this repository run against. Nothing to configure.
+
+**If you compile the sources yourself** (e.g. because you extend `ContractSequencer` or your toolchain needs it),
+use the settings from the `compiler` field of the artifacts:
+
+```js
+// hardhat.config.js
+solidity: { version: "0.8.28", settings: { optimizer: { enabled: true, runs: 200 }, viaIR: true, evmVersion: "paris" } }
+```
+
+- **`viaIR` is required in practice:** with the legacy code generator `ContractSequencer` is 23.6 KiB, only about
+  0.4 KB below the EIP-170 limit of 24 KiB; any extension would not deploy. With `viaIR` it is 15.9 KiB.
+- Your bytecode then differs from the artifact (at least in the metadata hash, which depends on the source
+  paths), so you run untested bytecode. The ABI is the same.
+
+**Chain requirements.** The canonical bytecode targets the EVM version `paris`: no `PUSH0` (Shanghai) and no
+`MCOPY` or transient storage (Cancun). It runs on Ethereum, the usual L2s and on private networks (e.g. Besu,
+GoQuorum) at the London / Paris level or later. For a private network, check its EVM fork or milestone. If you
+compile yourself with a newer `evmVersion` (or the default of a newer solc), the chain needs that fork too.
+
+**Verifying on a block explorer.** Compiler version and settings are in `artifacts/*.json` (`compiler`), the
+source name in `sourceName` (e.g. `contracts/ContractSequencer.sol`); the OpenZeppelin imports are version 5.1.0
+(`@openzeppelin/contracts/...`). Verify with the "Standard JSON input" option and exactly these settings and
+source names.
+
+**Upgrading from 0.1.0 or 0.2.0**
+
+| Your situation | What to do |
+|---|---|
+| Sequencer deployed with 0.2.0 on Ethereum, an L2 or another chain with the Shanghai and Cancun upgrades | Nothing. The contract logic and the ABI are unchanged, so the 0.3.0 Java wrappers, the starter and the npm tooling work with it. Redeploy only for the smaller bytecode and the lower gas costs. |
+| Sequencer deployed with the **Java** `SequencerDeployer` of 0.1.0 / 0.2.0 on a chain **without Shanghai** | The deployment failed (`PUSH0` in the creation code). Deploy with 0.3.0. |
+| … on a chain with Shanghai but **without Cancun** | The deployment can succeed, but calls that reach `MCOPY` fail. Deploy a new sequencer with 0.3.0 (see the last row for moving products). |
+| Sequencer deployed with **0.1.0** | 0.2.0 changed the structs (`readOnly`) and the interface: `defineWorkflow`, `evaluate` and `getStepApi` of a 0.1.0 sequencer do not match the 0.2.0+ ABI (`evaluateXml` still works, it returns a string). Deploy a new sequencer. |
+| Moving products to a new sequencer | Publish the workflows again (`publishWorkflow` / `SequencerDeployer.publish`), set the bindings (`bindCodehash`, `bindContract`, `setDefaultWorkflow`) and the XML renderer, then point factories (`setSequencer`) or the registry (`setDefaultSequencer` / `setSequencer`) to it. Products need no change. |
+| Java code using the wrapper classes `Ownable` or `Ownable2Step` | They are no longer generated. Use `ContractSequencer` / `SequencerRegistry`; they have `owner()`, `pendingOwner()`, `transferOwnership` and `acceptOwnership`. The interface wrappers (`IContractSequencer`, `ISequencerReference`, …) are still there. |
+| Hardhat project that compiled the sequencer sources (old Option A in section 4) | Switch to `deployArtifact`, or add `viaIR: true` and `evmVersion: "paris"` to your compiler settings (see above). |
 
 ## Notes
 

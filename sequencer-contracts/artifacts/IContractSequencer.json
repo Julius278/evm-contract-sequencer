@@ -1,0 +1,2691 @@
+{
+  "contractName": "IContractSequencer",
+  "sourceName": "contracts/IContractSequencer.sol",
+  "compiler": {
+    "version": "0.8.28+commit.7893614a",
+    "settings": {
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "viaIR": true,
+      "evmVersion": "paris"
+    }
+  },
+  "abi": [
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "codehash",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        }
+      ],
+      "name": "CodehashBound",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "target",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        }
+      ],
+      "name": "ContractBound",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": false,
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        }
+      ],
+      "name": "DefaultWorkflowSet",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": false,
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        },
+        {
+          "indexed": false,
+          "internalType": "string",
+          "name": "stepId",
+          "type": "string"
+        }
+      ],
+      "name": "StepApiUpdated",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": false,
+          "internalType": "string",
+          "name": "id",
+          "type": "string"
+        }
+      ],
+      "name": "WorkflowDefined",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "previousRenderer",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "newRenderer",
+          "type": "address"
+        }
+      ],
+      "name": "XmlRendererUpdated",
+      "type": "event"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        },
+        {
+          "components": [
+            {
+              "internalType": "string",
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "label",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "transact",
+              "type": "string"
+            },
+            {
+              "internalType": "uint256",
+              "name": "fromStateMask",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint8",
+              "name": "toState",
+              "type": "uint8"
+            },
+            {
+              "internalType": "uint256",
+              "name": "roleMask",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bool",
+              "name": "optional",
+              "type": "bool"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "paramType",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "name",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "internalType": "enum IContractSequencer.SourceKind",
+                  "name": "sourceKind",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "bytes4",
+                  "name": "selector",
+                  "type": "bytes4"
+                },
+                {
+                  "internalType": "enum IContractSequencer.ArgKind",
+                  "name": "argKind",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "arg",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "string",
+                  "name": "call",
+                  "type": "string"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "constantValue",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "byReference",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "required",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "onCallee",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "readOnly",
+                  "type": "bool"
+                }
+              ],
+              "internalType": "struct IContractSequencer.Param[]",
+              "name": "params",
+              "type": "tuple[]"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "bytes4",
+                  "name": "selector",
+                  "type": "bytes4"
+                },
+                {
+                  "internalType": "enum IContractSequencer.ArgKind",
+                  "name": "argKind",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "arg",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "enum IContractSequencer.Op",
+                  "name": "op",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "enum IContractSequencer.OperandKind",
+                  "name": "operandKind",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "operand",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "string",
+                  "name": "call",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "onCallee",
+                  "type": "bool"
+                }
+              ],
+              "internalType": "struct IContractSequencer.Condition[]",
+              "name": "guards",
+              "type": "tuple[]"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "method",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "url",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "string",
+                      "name": "paramType",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "name",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "enum IContractSequencer.SourceKind",
+                      "name": "sourceKind",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "bytes4",
+                      "name": "selector",
+                      "type": "bytes4"
+                    },
+                    {
+                      "internalType": "enum IContractSequencer.ArgKind",
+                      "name": "argKind",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "uint256",
+                      "name": "arg",
+                      "type": "uint256"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "call",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "bytes",
+                      "name": "constantValue",
+                      "type": "bytes"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "byReference",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "required",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "onCallee",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "readOnly",
+                      "type": "bool"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.Param[]",
+                  "name": "params",
+                  "type": "tuple[]"
+                }
+              ],
+              "internalType": "struct IContractSequencer.ApiInput",
+              "name": "api",
+              "type": "tuple"
+            },
+            {
+              "internalType": "bytes4",
+              "name": "calleeSelector",
+              "type": "bytes4"
+            },
+            {
+              "internalType": "string",
+              "name": "calleeCall",
+              "type": "string"
+            }
+          ],
+          "internalType": "struct IContractSequencer.StepInput[]",
+          "name": "steps",
+          "type": "tuple[]"
+        }
+      ],
+      "name": "addSteps",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "codehash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        }
+      ],
+      "name": "bindCodehash",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "target",
+          "type": "address"
+        },
+        {
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        }
+      ],
+      "name": "bindContract",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "defaultWorkflowId",
+      "outputs": [
+        {
+          "internalType": "string",
+          "name": "",
+          "type": "string"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "components": [
+            {
+              "internalType": "string",
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "internalType": "bytes4",
+              "name": "stateSelector",
+              "type": "bytes4"
+            },
+            {
+              "internalType": "string",
+              "name": "stateCall",
+              "type": "string"
+            },
+            {
+              "internalType": "string[]",
+              "name": "stateNames",
+              "type": "string[]"
+            },
+            {
+              "internalType": "uint256",
+              "name": "finalStateMask",
+              "type": "uint256"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "name",
+                  "type": "string"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "bytes4",
+                      "name": "selector",
+                      "type": "bytes4"
+                    },
+                    {
+                      "internalType": "enum IContractSequencer.ArgKind",
+                      "name": "argKind",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "uint256",
+                      "name": "arg",
+                      "type": "uint256"
+                    },
+                    {
+                      "internalType": "enum IContractSequencer.Op",
+                      "name": "op",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "enum IContractSequencer.OperandKind",
+                      "name": "operandKind",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "uint256",
+                      "name": "operand",
+                      "type": "uint256"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "call",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "onCallee",
+                      "type": "bool"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.Condition",
+                  "name": "condition",
+                  "type": "tuple"
+                }
+              ],
+              "internalType": "struct IContractSequencer.RoleInput[]",
+              "name": "roles",
+              "type": "tuple[]"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "id",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "label",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "transact",
+                  "type": "string"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "fromStateMask",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "toState",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "roleMask",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "optional",
+                  "type": "bool"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "string",
+                      "name": "paramType",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "name",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "enum IContractSequencer.SourceKind",
+                      "name": "sourceKind",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "bytes4",
+                      "name": "selector",
+                      "type": "bytes4"
+                    },
+                    {
+                      "internalType": "enum IContractSequencer.ArgKind",
+                      "name": "argKind",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "uint256",
+                      "name": "arg",
+                      "type": "uint256"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "call",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "bytes",
+                      "name": "constantValue",
+                      "type": "bytes"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "byReference",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "required",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "onCallee",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "readOnly",
+                      "type": "bool"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.Param[]",
+                  "name": "params",
+                  "type": "tuple[]"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "bytes4",
+                      "name": "selector",
+                      "type": "bytes4"
+                    },
+                    {
+                      "internalType": "enum IContractSequencer.ArgKind",
+                      "name": "argKind",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "uint256",
+                      "name": "arg",
+                      "type": "uint256"
+                    },
+                    {
+                      "internalType": "enum IContractSequencer.Op",
+                      "name": "op",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "enum IContractSequencer.OperandKind",
+                      "name": "operandKind",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "uint256",
+                      "name": "operand",
+                      "type": "uint256"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "call",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "onCallee",
+                      "type": "bool"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.Condition[]",
+                  "name": "guards",
+                  "type": "tuple[]"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "string",
+                      "name": "method",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "url",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "components": [
+                        {
+                          "internalType": "string",
+                          "name": "paramType",
+                          "type": "string"
+                        },
+                        {
+                          "internalType": "string",
+                          "name": "name",
+                          "type": "string"
+                        },
+                        {
+                          "internalType": "string",
+                          "name": "description",
+                          "type": "string"
+                        },
+                        {
+                          "internalType": "enum IContractSequencer.SourceKind",
+                          "name": "sourceKind",
+                          "type": "uint8"
+                        },
+                        {
+                          "internalType": "bytes4",
+                          "name": "selector",
+                          "type": "bytes4"
+                        },
+                        {
+                          "internalType": "enum IContractSequencer.ArgKind",
+                          "name": "argKind",
+                          "type": "uint8"
+                        },
+                        {
+                          "internalType": "uint256",
+                          "name": "arg",
+                          "type": "uint256"
+                        },
+                        {
+                          "internalType": "string",
+                          "name": "call",
+                          "type": "string"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "constantValue",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "byReference",
+                          "type": "bool"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "required",
+                          "type": "bool"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "onCallee",
+                          "type": "bool"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "readOnly",
+                          "type": "bool"
+                        }
+                      ],
+                      "internalType": "struct IContractSequencer.Param[]",
+                      "name": "params",
+                      "type": "tuple[]"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.ApiInput",
+                  "name": "api",
+                  "type": "tuple"
+                },
+                {
+                  "internalType": "bytes4",
+                  "name": "calleeSelector",
+                  "type": "bytes4"
+                },
+                {
+                  "internalType": "string",
+                  "name": "calleeCall",
+                  "type": "string"
+                }
+              ],
+              "internalType": "struct IContractSequencer.StepInput[]",
+              "name": "steps",
+              "type": "tuple[]"
+            }
+          ],
+          "internalType": "struct IContractSequencer.WorkflowInput",
+          "name": "workflow",
+          "type": "tuple"
+        }
+      ],
+      "name": "defineWorkflow",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "target",
+          "type": "address"
+        }
+      ],
+      "name": "describe",
+      "outputs": [
+        {
+          "internalType": "string",
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "internalType": "string",
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "internalType": "string",
+          "name": "stateCall",
+          "type": "string"
+        },
+        {
+          "internalType": "string[]",
+          "name": "stateNames",
+          "type": "string[]"
+        },
+        {
+          "internalType": "uint256",
+          "name": "finalStateMask",
+          "type": "uint256"
+        },
+        {
+          "internalType": "string[]",
+          "name": "roleNames",
+          "type": "string[]"
+        },
+        {
+          "internalType": "string[]",
+          "name": "stepIds",
+          "type": "string[]"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        }
+      ],
+      "name": "describeWorkflow",
+      "outputs": [
+        {
+          "internalType": "string",
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "internalType": "string",
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "internalType": "string",
+          "name": "stateCall",
+          "type": "string"
+        },
+        {
+          "internalType": "string[]",
+          "name": "stateNames",
+          "type": "string[]"
+        },
+        {
+          "internalType": "uint256",
+          "name": "finalStateMask",
+          "type": "uint256"
+        },
+        {
+          "internalType": "string[]",
+          "name": "roleNames",
+          "type": "string[]"
+        },
+        {
+          "internalType": "string[]",
+          "name": "stepIds",
+          "type": "string[]"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "target",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "caller",
+          "type": "address"
+        }
+      ],
+      "name": "evaluate",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "string",
+              "name": "workflowId",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "workflowName",
+              "type": "string"
+            },
+            {
+              "internalType": "address",
+              "name": "target",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "caller",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "timestamp",
+              "type": "uint256"
+            },
+            {
+              "internalType": "string",
+              "name": "stateCall",
+              "type": "string"
+            },
+            {
+              "internalType": "uint8",
+              "name": "state",
+              "type": "uint8"
+            },
+            {
+              "internalType": "string",
+              "name": "stateName",
+              "type": "string"
+            },
+            {
+              "internalType": "bool",
+              "name": "finalState",
+              "type": "bool"
+            },
+            {
+              "internalType": "uint8",
+              "name": "status",
+              "type": "uint8"
+            },
+            {
+              "internalType": "bool",
+              "name": "hasNextStep",
+              "type": "bool"
+            },
+            {
+              "internalType": "uint256",
+              "name": "nextStep",
+              "type": "uint256"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "uint256",
+                  "name": "stepIndex",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "string",
+                  "name": "id",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "label",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "transact",
+                  "type": "string"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "string",
+                      "name": "paramType",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "name",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "source",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "byReference",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "hasValue",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bytes",
+                      "name": "value",
+                      "type": "bytes"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "required",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "onCallee",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "readOnly",
+                      "type": "bool"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.ParamResult[]",
+                  "name": "params",
+                  "type": "tuple[]"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "toState",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "string",
+                  "name": "toStateName",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string[]",
+                  "name": "allowedRoles",
+                  "type": "string[]"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "optional",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "roleChecked",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "roleSatisfied",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "guardsSatisfied",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "enabled",
+                  "type": "bool"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "string",
+                      "name": "call",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "readable",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "uint256",
+                      "name": "actual",
+                      "type": "uint256"
+                    },
+                    {
+                      "internalType": "uint8",
+                      "name": "op",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "uint8",
+                      "name": "operandKind",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "uint256",
+                      "name": "expected",
+                      "type": "uint256"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "satisfied",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "onCallee",
+                      "type": "bool"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.GuardResult[]",
+                  "name": "guards",
+                  "type": "tuple[]"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "string",
+                      "name": "method",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "url",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "components": [
+                        {
+                          "internalType": "string",
+                          "name": "paramType",
+                          "type": "string"
+                        },
+                        {
+                          "internalType": "string",
+                          "name": "name",
+                          "type": "string"
+                        },
+                        {
+                          "internalType": "string",
+                          "name": "description",
+                          "type": "string"
+                        },
+                        {
+                          "internalType": "string",
+                          "name": "source",
+                          "type": "string"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "byReference",
+                          "type": "bool"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "hasValue",
+                          "type": "bool"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "value",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "required",
+                          "type": "bool"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "onCallee",
+                          "type": "bool"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "readOnly",
+                          "type": "bool"
+                        }
+                      ],
+                      "internalType": "struct IContractSequencer.ParamResult[]",
+                      "name": "params",
+                      "type": "tuple[]"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.ApiResult",
+                  "name": "api",
+                  "type": "tuple"
+                },
+                {
+                  "internalType": "address",
+                  "name": "callee",
+                  "type": "address"
+                },
+                {
+                  "internalType": "string",
+                  "name": "calleeCall",
+                  "type": "string"
+                }
+              ],
+              "internalType": "struct IContractSequencer.StepResult[]",
+              "name": "steps",
+              "type": "tuple[]"
+            }
+          ],
+          "internalType": "struct IContractSequencer.SequencerResult",
+          "name": "",
+          "type": "tuple"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        },
+        {
+          "internalType": "address",
+          "name": "target",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "caller",
+          "type": "address"
+        }
+      ],
+      "name": "evaluateWith",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "string",
+              "name": "workflowId",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "workflowName",
+              "type": "string"
+            },
+            {
+              "internalType": "address",
+              "name": "target",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "caller",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "timestamp",
+              "type": "uint256"
+            },
+            {
+              "internalType": "string",
+              "name": "stateCall",
+              "type": "string"
+            },
+            {
+              "internalType": "uint8",
+              "name": "state",
+              "type": "uint8"
+            },
+            {
+              "internalType": "string",
+              "name": "stateName",
+              "type": "string"
+            },
+            {
+              "internalType": "bool",
+              "name": "finalState",
+              "type": "bool"
+            },
+            {
+              "internalType": "uint8",
+              "name": "status",
+              "type": "uint8"
+            },
+            {
+              "internalType": "bool",
+              "name": "hasNextStep",
+              "type": "bool"
+            },
+            {
+              "internalType": "uint256",
+              "name": "nextStep",
+              "type": "uint256"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "uint256",
+                  "name": "stepIndex",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "string",
+                  "name": "id",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "label",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "transact",
+                  "type": "string"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "string",
+                      "name": "paramType",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "name",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "source",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "byReference",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "hasValue",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bytes",
+                      "name": "value",
+                      "type": "bytes"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "required",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "onCallee",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "readOnly",
+                      "type": "bool"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.ParamResult[]",
+                  "name": "params",
+                  "type": "tuple[]"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "toState",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "string",
+                  "name": "toStateName",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string[]",
+                  "name": "allowedRoles",
+                  "type": "string[]"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "optional",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "roleChecked",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "roleSatisfied",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "guardsSatisfied",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "enabled",
+                  "type": "bool"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "string",
+                      "name": "call",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "readable",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "uint256",
+                      "name": "actual",
+                      "type": "uint256"
+                    },
+                    {
+                      "internalType": "uint8",
+                      "name": "op",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "uint8",
+                      "name": "operandKind",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "uint256",
+                      "name": "expected",
+                      "type": "uint256"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "satisfied",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "onCallee",
+                      "type": "bool"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.GuardResult[]",
+                  "name": "guards",
+                  "type": "tuple[]"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "string",
+                      "name": "method",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "url",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "components": [
+                        {
+                          "internalType": "string",
+                          "name": "paramType",
+                          "type": "string"
+                        },
+                        {
+                          "internalType": "string",
+                          "name": "name",
+                          "type": "string"
+                        },
+                        {
+                          "internalType": "string",
+                          "name": "description",
+                          "type": "string"
+                        },
+                        {
+                          "internalType": "string",
+                          "name": "source",
+                          "type": "string"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "byReference",
+                          "type": "bool"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "hasValue",
+                          "type": "bool"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "value",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "required",
+                          "type": "bool"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "onCallee",
+                          "type": "bool"
+                        },
+                        {
+                          "internalType": "bool",
+                          "name": "readOnly",
+                          "type": "bool"
+                        }
+                      ],
+                      "internalType": "struct IContractSequencer.ParamResult[]",
+                      "name": "params",
+                      "type": "tuple[]"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.ApiResult",
+                  "name": "api",
+                  "type": "tuple"
+                },
+                {
+                  "internalType": "address",
+                  "name": "callee",
+                  "type": "address"
+                },
+                {
+                  "internalType": "string",
+                  "name": "calleeCall",
+                  "type": "string"
+                }
+              ],
+              "internalType": "struct IContractSequencer.StepResult[]",
+              "name": "steps",
+              "type": "tuple[]"
+            }
+          ],
+          "internalType": "struct IContractSequencer.SequencerResult",
+          "name": "",
+          "type": "tuple"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "target",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "internalType": "bool",
+          "name": "onlyEnabled",
+          "type": "bool"
+        }
+      ],
+      "name": "evaluateXml",
+      "outputs": [
+        {
+          "internalType": "string",
+          "name": "",
+          "type": "string"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "target",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "caller",
+          "type": "address"
+        }
+      ],
+      "name": "evaluateXml",
+      "outputs": [
+        {
+          "internalType": "string",
+          "name": "",
+          "type": "string"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        },
+        {
+          "internalType": "address",
+          "name": "target",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "internalType": "bool",
+          "name": "onlyEnabled",
+          "type": "bool"
+        }
+      ],
+      "name": "evaluateXmlWith",
+      "outputs": [
+        {
+          "internalType": "string",
+          "name": "",
+          "type": "string"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        },
+        {
+          "internalType": "string",
+          "name": "stepId",
+          "type": "string"
+        }
+      ],
+      "name": "getStepApi",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "string",
+              "name": "method",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "url",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "description",
+              "type": "string"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "paramType",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "name",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "internalType": "enum IContractSequencer.SourceKind",
+                  "name": "sourceKind",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "bytes4",
+                  "name": "selector",
+                  "type": "bytes4"
+                },
+                {
+                  "internalType": "enum IContractSequencer.ArgKind",
+                  "name": "argKind",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "arg",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "string",
+                  "name": "call",
+                  "type": "string"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "constantValue",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "byReference",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "required",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "onCallee",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "readOnly",
+                  "type": "bool"
+                }
+              ],
+              "internalType": "struct IContractSequencer.Param[]",
+              "name": "params",
+              "type": "tuple[]"
+            }
+          ],
+          "internalType": "struct IContractSequencer.ApiInput",
+          "name": "",
+          "type": "tuple"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "target",
+          "type": "address"
+        }
+      ],
+      "name": "hasWorkflow",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "target",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "caller",
+          "type": "address"
+        }
+      ],
+      "name": "nextStep",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "found",
+          "type": "bool"
+        },
+        {
+          "components": [
+            {
+              "internalType": "uint256",
+              "name": "stepIndex",
+              "type": "uint256"
+            },
+            {
+              "internalType": "string",
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "label",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "transact",
+              "type": "string"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "paramType",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "name",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "source",
+                  "type": "string"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "byReference",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "hasValue",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "value",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "required",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "onCallee",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "readOnly",
+                  "type": "bool"
+                }
+              ],
+              "internalType": "struct IContractSequencer.ParamResult[]",
+              "name": "params",
+              "type": "tuple[]"
+            },
+            {
+              "internalType": "uint8",
+              "name": "toState",
+              "type": "uint8"
+            },
+            {
+              "internalType": "string",
+              "name": "toStateName",
+              "type": "string"
+            },
+            {
+              "internalType": "string[]",
+              "name": "allowedRoles",
+              "type": "string[]"
+            },
+            {
+              "internalType": "bool",
+              "name": "optional",
+              "type": "bool"
+            },
+            {
+              "internalType": "bool",
+              "name": "roleChecked",
+              "type": "bool"
+            },
+            {
+              "internalType": "bool",
+              "name": "roleSatisfied",
+              "type": "bool"
+            },
+            {
+              "internalType": "bool",
+              "name": "guardsSatisfied",
+              "type": "bool"
+            },
+            {
+              "internalType": "bool",
+              "name": "enabled",
+              "type": "bool"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "call",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "readable",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "actual",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "op",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "operandKind",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "expected",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "satisfied",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "onCallee",
+                  "type": "bool"
+                }
+              ],
+              "internalType": "struct IContractSequencer.GuardResult[]",
+              "name": "guards",
+              "type": "tuple[]"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "method",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "url",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "string",
+                      "name": "paramType",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "name",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "source",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "byReference",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "hasValue",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bytes",
+                      "name": "value",
+                      "type": "bytes"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "required",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "onCallee",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "readOnly",
+                      "type": "bool"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.ParamResult[]",
+                  "name": "params",
+                  "type": "tuple[]"
+                }
+              ],
+              "internalType": "struct IContractSequencer.ApiResult",
+              "name": "api",
+              "type": "tuple"
+            },
+            {
+              "internalType": "address",
+              "name": "callee",
+              "type": "address"
+            },
+            {
+              "internalType": "string",
+              "name": "calleeCall",
+              "type": "string"
+            }
+          ],
+          "internalType": "struct IContractSequencer.StepResult",
+          "name": "step",
+          "type": "tuple"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        },
+        {
+          "internalType": "address",
+          "name": "target",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "caller",
+          "type": "address"
+        }
+      ],
+      "name": "nextStepWith",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "found",
+          "type": "bool"
+        },
+        {
+          "components": [
+            {
+              "internalType": "uint256",
+              "name": "stepIndex",
+              "type": "uint256"
+            },
+            {
+              "internalType": "string",
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "label",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "transact",
+              "type": "string"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "paramType",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "name",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "source",
+                  "type": "string"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "byReference",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "hasValue",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "value",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "required",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "onCallee",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "readOnly",
+                  "type": "bool"
+                }
+              ],
+              "internalType": "struct IContractSequencer.ParamResult[]",
+              "name": "params",
+              "type": "tuple[]"
+            },
+            {
+              "internalType": "uint8",
+              "name": "toState",
+              "type": "uint8"
+            },
+            {
+              "internalType": "string",
+              "name": "toStateName",
+              "type": "string"
+            },
+            {
+              "internalType": "string[]",
+              "name": "allowedRoles",
+              "type": "string[]"
+            },
+            {
+              "internalType": "bool",
+              "name": "optional",
+              "type": "bool"
+            },
+            {
+              "internalType": "bool",
+              "name": "roleChecked",
+              "type": "bool"
+            },
+            {
+              "internalType": "bool",
+              "name": "roleSatisfied",
+              "type": "bool"
+            },
+            {
+              "internalType": "bool",
+              "name": "guardsSatisfied",
+              "type": "bool"
+            },
+            {
+              "internalType": "bool",
+              "name": "enabled",
+              "type": "bool"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "call",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "readable",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "actual",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "op",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "operandKind",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "expected",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "satisfied",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "onCallee",
+                  "type": "bool"
+                }
+              ],
+              "internalType": "struct IContractSequencer.GuardResult[]",
+              "name": "guards",
+              "type": "tuple[]"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "method",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "url",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "components": [
+                    {
+                      "internalType": "string",
+                      "name": "paramType",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "name",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "description",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "string",
+                      "name": "source",
+                      "type": "string"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "byReference",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "hasValue",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bytes",
+                      "name": "value",
+                      "type": "bytes"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "required",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "onCallee",
+                      "type": "bool"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "readOnly",
+                      "type": "bool"
+                    }
+                  ],
+                  "internalType": "struct IContractSequencer.ParamResult[]",
+                  "name": "params",
+                  "type": "tuple[]"
+                }
+              ],
+              "internalType": "struct IContractSequencer.ApiResult",
+              "name": "api",
+              "type": "tuple"
+            },
+            {
+              "internalType": "address",
+              "name": "callee",
+              "type": "address"
+            },
+            {
+              "internalType": "string",
+              "name": "calleeCall",
+              "type": "string"
+            }
+          ],
+          "internalType": "struct IContractSequencer.StepResult",
+          "name": "step",
+          "type": "tuple"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "pendingOwner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        }
+      ],
+      "name": "setDefaultWorkflow",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        },
+        {
+          "internalType": "string",
+          "name": "stepId",
+          "type": "string"
+        },
+        {
+          "components": [
+            {
+              "internalType": "string",
+              "name": "method",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "url",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "description",
+              "type": "string"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "paramType",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "name",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "internalType": "enum IContractSequencer.SourceKind",
+                  "name": "sourceKind",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "bytes4",
+                  "name": "selector",
+                  "type": "bytes4"
+                },
+                {
+                  "internalType": "enum IContractSequencer.ArgKind",
+                  "name": "argKind",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "arg",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "string",
+                  "name": "call",
+                  "type": "string"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "constantValue",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "byReference",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "required",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "onCallee",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "readOnly",
+                  "type": "bool"
+                }
+              ],
+              "internalType": "struct IContractSequencer.Param[]",
+              "name": "params",
+              "type": "tuple[]"
+            }
+          ],
+          "internalType": "struct IContractSequencer.ApiInput",
+          "name": "api",
+          "type": "tuple"
+        }
+      ],
+      "name": "setStepApi",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "renderer",
+          "type": "address"
+        }
+      ],
+      "name": "setXmlRenderer",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "workflowCount",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "index",
+          "type": "uint256"
+        }
+      ],
+      "name": "workflowIdAt",
+      "outputs": [
+        {
+          "internalType": "string",
+          "name": "",
+          "type": "string"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "target",
+          "type": "address"
+        }
+      ],
+      "name": "workflowOf",
+      "outputs": [
+        {
+          "internalType": "string",
+          "name": "",
+          "type": "string"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "string",
+          "name": "workflowId",
+          "type": "string"
+        }
+      ],
+      "name": "workflowVersion",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "version",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "changedAtBlock",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "xmlRenderer",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x",
+  "deployedBytecode": "0x"
+}

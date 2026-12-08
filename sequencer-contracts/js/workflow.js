@@ -353,10 +353,10 @@ async function updateStepApi(sequencer, workflowId, stepId, api, { gasMarginPerc
   return (await sequencer.setStepApi(workflowId, stepId, input, { gasLimit })).wait();
 }
 
-const { loadArtifact, deployArtifact, ARTIFACT_NAMES } = require("./artifacts");
+const { loadArtifact, deployArtifact, ARTIFACT_NAMES, INTERFACE_NAMES } = require("./artifacts");
 
 module.exports = {
   loadWorkflow, parseWorkflow, publishWorkflow, updateStepApi, toWorkflowInput, parseCall,
   ArgKind, Op, OperandKind, SourceKind,
-  loadArtifact, deployArtifact, ARTIFACT_NAMES
+  loadArtifact, deployArtifact, ARTIFACT_NAMES, INTERFACE_NAMES
 };
