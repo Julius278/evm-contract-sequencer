@@ -119,6 +119,42 @@ describe("ContractSequencer", function () {
       await expect(noRenderer.evaluateXmlWith("smart-bond", target, caller, false)).to.be.revertedWith("No XML renderer set");
     });
 
+    it("falls back to the default workflow for targets without a binding", async function () {
+      const system = await loadFixture(deploySystem);
+      const { bond } = await createBond(system);
+      const target = await bond.getAddress();
+      const caller = system.issuer.address;
+      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      await v2.setXmlRenderer(await system.xmlRenderer.getAddress());
+      await publishWorkflow(v2, system.workflow);
+      expect(await v2.defaultWorkflowId()).to.equal("");
+      await expect(v2.setDefaultWorkflow("unknown")).to.be.revertedWith("Unknown workflow");
+
+      await expect(v2.setDefaultWorkflow("smart-bond")).to.emit(v2, "DefaultWorkflowSet").withArgs("smart-bond");
+      expect(await v2.defaultWorkflowId()).to.equal("smart-bond");
+      expect(await v2.hasWorkflow(target)).to.equal(true);
+      expect(await v2.workflowOf(target)).to.equal("smart-bond");
+      const strip = (xml) => xml.replace(/sequencer="0x[0-9a-f]{40}"/, "").replace(/timestamp="[^"]*"/, "");
+      expect(strip(await v2["evaluateXml(address,address,bool)"](target, caller, false)))
+        .to.equal(strip(await system.sequencer["evaluateXml(address,address,bool)"](target, caller, false)));
+      expect((await v2.nextStep(target, caller))[1].id).to.equal((await system.sequencer.nextStep(target, caller))[1].id);
+
+      // contract and codehash bindings take precedence over the default
+      const other = { id: "other", name: "Other", stateSelector: ethers.id("state()").slice(0, 10), stateCall: "state()(uint8)",
+        stateNames: ["A"], finalStateMask: 0, roles: [], steps: [] };
+      await v2.defineWorkflow(other);
+      await v2.bindContract(target, "other");
+      expect(await v2.workflowOf(target)).to.equal("other");
+      await v2.bindCodehash(ethers.keccak256(await ethers.provider.getCode(target)), "other");
+      expect(await v2.workflowOf(system.outsider.address)).to.equal("smart-bond");
+
+      await expect(v2.setDefaultWorkflow("")).to.emit(v2, "DefaultWorkflowSet").withArgs("");
+      expect(await v2.defaultWorkflowId()).to.equal("");
+      expect(await v2.hasWorkflow(system.outsider.address)).to.equal(false);
+      await expect(v2.connect(system.outsider).setDefaultWorkflow("smart-bond"))
+        .to.be.revertedWithCustomError(v2, "OwnableUnauthorizedAccount");
+    });
+
     it("only the owner can change definitions and bindings", async function () {
       const system = await loadFixture(deploySystem);
       const s = system.sequencer.connect(system.outsider);

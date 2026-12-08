@@ -70,7 +70,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
     }
 
 
-    string public constant VERSION = "1.10.0";
+    string public constant VERSION = "1.11.0";
 
     address public xmlRenderer;
 
@@ -78,6 +78,7 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
     string[] private workflowIds;
     mapping(address => bytes32) private contractWorkflow;
     mapping(bytes32 => bytes32) private codehashWorkflow;
+    bytes32 private defaultWorkflow;                    // fallback for targets without a binding (0 = none)
     mapping(bytes32 => uint256) private versions;       // per workflow: number of definition changes
     mapping(bytes32 => uint256) private changedAt;      // per workflow: block of the last change
 
@@ -247,6 +248,21 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         _workflow(key);
         contractWorkflow[target] = key;
         emit ContractBound(target, workflowId);
+    }
+
+    /// @notice Workflow for all targets without a contract or codehash binding; empty id removes it.
+    function setDefaultWorkflow(string calldata workflowId) external onlyOwner {
+        bytes32 key;
+        if (bytes(workflowId).length > 0) {
+            key = _key(workflowId);
+            _workflow(key);
+        }
+        defaultWorkflow = key;
+        emit DefaultWorkflowSet(workflowId);
+    }
+
+    function defaultWorkflowId() external view returns (string memory) {
+        return workflows[defaultWorkflow].id;
     }
 
     /*
@@ -572,6 +588,9 @@ contract ContractSequencer is IContractSequencer, Ownable2Step {
         key = contractWorkflow[target];
         if (key == bytes32(0)) {
             key = codehashWorkflow[target.codehash];
+        }
+        if (key == bytes32(0)) {
+            key = defaultWorkflow;
         }
     }
 

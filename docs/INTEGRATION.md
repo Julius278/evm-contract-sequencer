@@ -183,14 +183,21 @@ await publishWorkflow(sequencer, loadWorkflow("workflows/my-product-workflow.xml
 await (await sequencer.bindContract(myProductAddress, "my-product")).wait();
 // or, for clones:  await sequencer.bindCodehash(ethers.keccak256(await ethers.provider.getCode(clone)), "my-product")
 // or no binding at all: evaluateXmlWith("my-product", product, caller, onlyEnabled) (read-only, see below)
+// or a fallback for every unbound target: await sequencer.setDefaultWorkflow("my-product")
 ```
 
 **Products without binding.** `bindCodehash` only matches contracts with identical runtime code (EIP-1167
 clones). Products deployed in full with `immutable` values (issuer, amounts, …) have a different codehash per
-instance, so each one would need its own `bindContract` transaction. Instead, evaluate them read-only with an
-explicitly chosen workflow: `evaluateXmlWith(workflowId, target, caller, onlyEnabled)`,
-`evaluateWith(workflowId, target, caller)` and `nextStepWith(workflowId, target, caller)` ignore the binding and
-need no transaction per product. The Spring Boot endpoint takes `workflow=<id>` for this (section 5).
+instance, so each one would need its own `bindContract` transaction. Two alternatives:
+
+- **Default workflow:** `setDefaultWorkflow(workflowId)` (owner) is used for every target without a contract or
+  codehash binding, so `evaluate`, `evaluateXml` and `nextStep` work for all products of a sequencer that serves
+  one product type, with one transaction in total. Lowest precedence: `bindContract` > `bindCodehash` > default.
+  `setDefaultWorkflow("")` removes it; `defaultWorkflowId()` reads it. With a default, `hasWorkflow` is true for
+  every address.
+- **Explicit workflow per call:** `evaluateXmlWith(workflowId, target, caller, onlyEnabled)`,
+  `evaluateWith(workflowId, target, caller)` and `nextStepWith(workflowId, target, caller)` ignore the binding
+  and write nothing. The Spring Boot endpoint takes `workflow=<id>` for this (section 5).
 
 A complete script: `sequencer-demo/scripts/lib/system.js`.
 
@@ -276,7 +283,8 @@ sequencer:
   - Without both, the order is: the product's own `sequencer()`, then `sequencer.registry-address`, then
     `sequencer.sequencer-address`, then `sequencer.factory-address`.
 - **Choosing the workflow:** by default the sequencer uses the workflow bound to the product (`bindContract` /
-  `bindCodehash`); unbound products fail with 422 `No workflow bound to target`. With `workflow=<id>` the product
+  `bindCodehash`, otherwise its `setDefaultWorkflow`); without any of them the request fails with 422
+  `No workflow bound to target`. With `workflow=<id>` the product
   is evaluated with that workflow instead (`evaluateXmlWith`, read-only, no binding needed); combinable with
   `sequencer` and `registry`. An unknown id fails with 422 `Unknown workflow`.
 - **Registry keyed by factory:** if your registry maps factories (not products) to sequencers, resolve the
