@@ -268,6 +268,8 @@ Both versions can be overridden as inputs (e.g. `1.0.0` and `1.1.0-SNAPSHOT`, or
   `CENTRAL_TOKEN_PASSWORD`, `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`; deployments only from `v*` tags).
 - It builds sources and javadoc jars, signs everything with GPG and uploads via the Central Portal
   (`mvn -P release deploy`). A version on Maven Central cannot be changed or deleted.
+- Afterwards it creates a GitHub release of the tag with the `CHANGELOG.md` section of the version and the Maven
+  coordinates as notes (`.github/scripts/changelog-notes.py`); a re-run updates the notes.
 
 ## Security
 
