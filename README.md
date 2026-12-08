@@ -232,7 +232,8 @@ investorB). Never use them on a real network.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md).
+See [CHANGELOG.md](CHANGELOG.md). Add entries under `[Unreleased]` with each change; "Prepare release" turns the
+section into the release section.
 
 ## License
 
@@ -251,6 +252,8 @@ Releases publish `evm-contract-sequencer-parent`, `evm-contract-sequencer-contra
 **Usual way: Actions → "Prepare release" → Run workflow (on `main`)** (`.github/workflows/prepare-release.yml`):
 1. runs the complete CI on `main`;
 2. commits the release version (default: the current version without `-SNAPSHOT`, e.g. `0.1.0`) and tags it `v0.1.0`;
+   in the same commit, the `[Unreleased]` section of `CHANGELOG.md` becomes `[0.1.0] - <date>` with compare links
+   (`.github/scripts/changelog-release.py`; an empty section only gives a warning);
 3. commits the next development version (default: next minor, e.g. `0.2.0-SNAPSHOT`);
 4. pushes both commits and the tag to `main` in one atomic push (fails without changes if `main` moved meanwhile);
 5. starts the "Release" workflow on the tag.
