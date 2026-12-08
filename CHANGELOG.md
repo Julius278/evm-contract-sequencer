@@ -7,7 +7,9 @@ Before 1.0.0, a minor version may contain breaking changes; they are listed unde
 Versions refer to the Maven artifacts `io.github.julius278:evm-contract-sequencer-*`. Contract versions
 (`VERSION` constant of `ContractSequencer` and `SequencerXmlRenderer`) are given where they change.
 
-## [Unreleased] (0.2.0)
+## [Unreleased]
+
+## [0.2.0] - 2026-12-08
 
 ### Added
 - `readonly="true"` for transaction and API parameters: the client shows the suggested value but the user cannot
@@ -57,5 +59,6 @@ First release on Maven Central (`evm-contract-sequencer-parent`, `-contracts`, `
   not published yet.
 - Demo (SmartBond, ERC-6123), admin UI, AI skill for writing workflow XML, CI and release workflows.
 
-[Unreleased]: https://github.com/Julius278/evm-contract-sequencer/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Julius278/evm-contract-sequencer/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Julius278/evm-contract-sequencer/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Julius278/evm-contract-sequencer/releases/tag/v0.1.0
