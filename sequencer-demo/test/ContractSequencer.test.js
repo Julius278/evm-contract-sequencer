@@ -3,7 +3,7 @@ const { ethers } = require("hardhat");
 const { loadFixture, time } = require("@nomicfoundation/hardhat-network-helpers");
 const { deploySystem, createBond, subscribe, confirmPending, SECURITY_DATA } = require("./helpers/fixture");
 const path = require("path");
-const { loadWorkflow, parseWorkflow, publishWorkflow, updateStepApi } = require("evm-contract-sequencer");
+const { loadWorkflow, parseWorkflow, publishWorkflow, updateStepApi, deployArtifact } = require("evm-contract-sequencer");
 
 /** Helpers to read the sequencer result */
 const ids = (result) => result.steps.map((s) => s.id);
@@ -66,7 +66,7 @@ describe("ContractSequencer", function () {
       expect((await sequencer.evaluate(target, system.issuer.address)).stateName).to.equal("NotIssued");
 
       // per-target assignment, batch assignment, reset to the default
-      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      const v2 = await deployArtifact("ContractSequencer", [], system.operator);
       await system.registry.setSequencer(target, await v2.getAddress());
       expect(await registry.sequencerOf(target)).to.equal(await v2.getAddress());
       expect(await registry.sequencerOf(system.outsider.address)).to.equal(await system.sequencer.getAddress());
@@ -95,7 +95,7 @@ describe("ContractSequencer", function () {
       const target = await bond.getAddress();
       const caller = system.issuer.address;
       // published, but neither the bond nor its codehash is bound (e.g. products whose code differs per instance)
-      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      const v2 = await deployArtifact("ContractSequencer", [], system.operator);
       await v2.setXmlRenderer(await system.xmlRenderer.getAddress());
       await publishWorkflow(v2, system.workflow);
       expect(await v2.hasWorkflow(target)).to.equal(false);
@@ -114,7 +114,7 @@ describe("ContractSequencer", function () {
 
       await expect(v2.evaluateXmlWith("unknown", target, caller, false)).to.be.revertedWith("Unknown workflow");
       await expect(v2.nextStepWith("unknown", target, caller)).to.be.revertedWith("Unknown workflow");
-      const noRenderer = await ethers.deployContract("ContractSequencer", [], system.operator);
+      const noRenderer = await deployArtifact("ContractSequencer", [], system.operator);
       await publishWorkflow(noRenderer, system.workflow);
       await expect(noRenderer.evaluateXmlWith("smart-bond", target, caller, false)).to.be.revertedWith("No XML renderer set");
     });
@@ -124,7 +124,7 @@ describe("ContractSequencer", function () {
       const { bond } = await createBond(system);
       const target = await bond.getAddress();
       const caller = system.issuer.address;
-      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      const v2 = await deployArtifact("ContractSequencer", [], system.operator);
       await v2.setXmlRenderer(await system.xmlRenderer.getAddress());
       await publishWorkflow(v2, system.workflow);
       expect(await v2.defaultWorkflowId()).to.equal("");
@@ -207,7 +207,7 @@ describe("ContractSequencer", function () {
     it("publishes a complete workflow in a single transaction", async function () {
       const system = await loadFixture(deploySystem);
       const { bond } = await createBond(system);
-      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      const v2 = await deployArtifact("ContractSequencer", [], system.operator);
       await v2.setXmlRenderer(await system.xmlRenderer.getAddress());
       const before = await ethers.provider.getTransactionCount(system.operator.address);
       const receipts = await publishWorkflow(v2, system.workflow);
@@ -225,7 +225,7 @@ describe("ContractSequencer", function () {
     it("can split large workflows into defineWorkflow + addSteps with the same result", async function () {
       const system = await loadFixture(deploySystem);
       const { bond } = await createBond(system);
-      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      const v2 = await deployArtifact("ContractSequencer", [], system.operator);
       await v2.setXmlRenderer(await system.xmlRenderer.getAddress());
       const receipts = await publishWorkflow(v2, system.workflow, { maxStepsPerTransaction: 4 });
       expect(receipts.length).to.equal(3); // 11 steps: 4 + 4 + 3
@@ -240,7 +240,7 @@ describe("ContractSequencer", function () {
 
     it("splits automatically when a workflow does not fit into one block (no options needed)", async function () {
       const system = await loadFixture(deploySystem);
-      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      const v2 = await deployArtifact("ContractSequencer", [], system.operator);
       // 44 steps: the smart-bond steps four times with unique ids, about 4 x 8 M gas in one transaction
       const big = { ...system.workflow, id: "big", steps: [0, 1, 2, 3].flatMap((n) => system.workflow.steps.map((s) => ({ ...s, id: `${s.id}-${n}` }))) };
       const blockGasLimit = (await ethers.provider.getBlock("latest")).gasLimit;
@@ -257,7 +257,7 @@ describe("ContractSequencer", function () {
     it("respects a gas budget per transaction and fails clearly if one step does not fit", async function () {
       const system = await loadFixture(deploySystem);
       const { bond } = await createBond(system);
-      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      const v2 = await deployArtifact("ContractSequencer", [], system.operator);
       await v2.setXmlRenderer(await system.xmlRenderer.getAddress());
       const receipts = await publishWorkflow(v2, system.workflow, { maxGasPerTransaction: 3_000_000 });
       expect(receipts.length).to.be.greaterThan(2);
@@ -267,7 +267,7 @@ describe("ContractSequencer", function () {
       expect(strip(await v2["evaluateXml(address,address)"](await bond.getAddress(), system.issuer.address)))
         .to.equal(strip(await system.sequencer["evaluateXml(address,address)"](await bond.getAddress(), system.issuer.address)));
 
-      const v3 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      const v3 = await deployArtifact("ContractSequencer", [], system.operator);
       await expect(publishWorkflow(v3, system.workflow, { maxGasPerTransaction: 300_000 }))
         .to.be.rejectedWith(/needs more than the gas budget of 300000/);
     });
@@ -302,7 +302,7 @@ describe("ContractSequencer", function () {
     it("can be replaced in the factory without touching existing bonds", async function () {
       const system = await loadFixture(deploySystem);
       const { bond } = await createBond(system);
-      const v2 = await ethers.deployContract("ContractSequencer", [], system.operator);
+      const v2 = await deployArtifact("ContractSequencer", [], system.operator);
       await publishWorkflow(v2, system.workflow);
       await v2.bindCodehash(await system.factory.productCodehash(), "smart-bond");
 

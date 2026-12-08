@@ -16,15 +16,27 @@ Reusable part of the [evm-contract-sequencer](../README.md), as **Maven artifact
 Hardhat: `import "evm-contract-sequencer/contracts/ISequencerReference.sol";`
 Maven: the sources are on the classpath under `solidity/`.
 
+**Canonical artifacts (`artifacts/*.json`).** `ContractSequencer`, `SequencerXmlRenderer` and `SequencerRegistry`
+are compiled once with fixed settings (solc 0.8.28, optimizer 200 runs, `viaIR`, EVM `paris`;
+`hardhat.config.js`) and committed with ABI, bytecode and compiler settings. Deploy these instead of compiling
+the sources yourself, so that you run the tested bytecode:
+- npm: `await deployArtifact("ContractSequencer", [], owner)`, `loadArtifact(name)`; the files are in the package
+  under `artifacts/`.
+- Maven: the web3j wrappers are generated from them (`ContractSequencer.deploy(...)` / `SequencerDeployer`);
+  also on the classpath under `solidity/artifacts/`.
+- After a change of `contracts/*.sol`: `npm install && npm run build:artifacts` (CI runs `npm run check:artifacts`).
+
 `ContractSequencer` and `SequencerRegistry` use OpenZeppelin `Ownable2Step` (`transferOwnership` + `acceptOwnership`);
 `renounceOwnership` is disabled.
-npm: `@openzeppelin/contracts` (^5.1.0) is a peer dependency. Maven: the build runs no npm, so the three imported
-files are copied unchanged to `vendor/@openzeppelin/contracts/` and also shipped under `solidity/@openzeppelin/`.
+npm: `@openzeppelin/contracts` (^5.1.0) is a peer dependency. Maven: the three imported files are copied unchanged
+to `vendor/@openzeppelin/contracts/` and shipped under `solidity/@openzeppelin/`, for consumers that compile the
+sources from the classpath.
 
 ## JavaScript (`js/workflow.js`, ethers v6)
 
 ```js
-const { loadWorkflow, publishWorkflow } = require("evm-contract-sequencer");
+const { loadWorkflow, publishWorkflow, deployArtifact } = require("evm-contract-sequencer");
+const sequencerContract = await deployArtifact("ContractSequencer", [], owner);   // canonical bytecode
 // gas-aware: estimates first, usually one transaction, splits automatically if the workflow does not fit into a block
 await publishWorkflow(sequencerContract, loadWorkflow("workflows/my-product-workflow.xml"));
 // options: { maxGasPerTransaction, maxStepsPerTransaction, gasMarginPercent }

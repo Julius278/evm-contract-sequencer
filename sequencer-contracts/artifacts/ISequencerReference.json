@@ -1,0 +1,32 @@
+{
+  "contractName": "ISequencerReference",
+  "sourceName": "contracts/ISequencerReference.sol",
+  "compiler": {
+    "version": "0.8.28+commit.7893614a",
+    "settings": {
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "viaIR": true,
+      "evmVersion": "paris"
+    }
+  },
+  "abi": [
+    {
+      "inputs": [],
+      "name": "sequencer",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x",
+  "deployedBytecode": "0x"
+}

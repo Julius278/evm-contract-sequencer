@@ -4,7 +4,8 @@
 const fs = require("fs");
 const path = require("path");
 const { ethers } = require("hardhat");
-const { loadWorkflow, publishWorkflow } = require("evm-contract-sequencer");
+// the sequencer contracts are deployed from the canonical artifacts of the npm package (the bytecode Maven also ships)
+const { loadWorkflow, publishWorkflow, deployArtifact } = require("evm-contract-sequencer");
 
 const DAY = 24 * 60 * 60;
 const WORKFLOW_DIR = path.join(__dirname, "..", "..", "workflows");
@@ -12,8 +13,8 @@ const WORKFLOW_DIR = path.join(__dirname, "..", "..", "workflows");
 /** Settlement token, sequencer with XML renderer and all workflows, sequencer registry, bond implementation, factory, codehash binding. */
 async function deploySystem(operator, { mintTo = [], mintAmount = 1_000_000n } = {}) {
   const token = await ethers.deployContract("SettlementToken", ["Settlement EUR", "sEUR"], operator);
-  const sequencer = await ethers.deployContract("ContractSequencer", [], operator);
-  const xmlRenderer = await ethers.deployContract("SequencerXmlRenderer", [], operator);
+  const sequencer = await deployArtifact("ContractSequencer", [], operator);
+  const xmlRenderer = await deployArtifact("SequencerXmlRenderer", [], operator);
   await (await sequencer.setXmlRenderer(await xmlRenderer.getAddress())).wait();
   const workflows = {};
   for (const file of fs.readdirSync(WORKFLOW_DIR).filter((f) => f.endsWith(".xml")).sort()) {
@@ -22,7 +23,7 @@ async function deploySystem(operator, { mintTo = [], mintAmount = 1_000_000n } =
     workflows[wf.id] = wf;
   }
   // optional decoupled lookup: registry.sequencerOf(target), independent of products and factories
-  const registry = await ethers.deployContract("SequencerRegistry", [await sequencer.getAddress()], operator);
+  const registry = await deployArtifact("SequencerRegistry", [await sequencer.getAddress()], operator);
   const implementation = await ethers.deployContract("SmartBond", [], operator);
   const factory = await ethers.deployContract("SmartBondFactory",
     [await sequencer.getAddress(), await token.getAddress(), await implementation.getAddress()], operator);

@@ -9,6 +9,34 @@ Versions refer to the Maven artifacts `io.github.julius278:evm-contract-sequence
 
 ## [Unreleased]
 
+### Added
+- Canonical artifacts `sequencer-contracts/artifacts/*.json` (ABI, bytecode, compiler settings) of
+  `ContractSequencer`, `SequencerXmlRenderer` and `SequencerRegistry`, built by `npm run build:artifacts` and
+  checked in CI (`npm run check:artifacts`), plus ABI-only artifacts of the four interfaces. Shipped in the npm
+  package (`artifacts/`) and in the Maven jar (`solidity/artifacts/`).
+- npm: `loadArtifact(name)` and `deployArtifact(name, args, signer)` to deploy the canonical bytecode.
+
+### Changed
+- The sequencer contracts are compiled with fixed settings for all channels: solc 0.8.28, optimizer 200 runs,
+  `viaIR`, EVM `paris`. `ContractSequencer` shrinks from 23.6 KiB to 15.9 KiB (EIP-170 headroom about 8 KB instead
+  of 0.4 KB); deployment needs about a third less gas, `evaluateXml` about 6 % less. Contract logic and ABI are
+  unchanged (`VERSION` constants unchanged).
+- Maven: the web3j wrappers of `evm-contract-sequencer-contracts` are generated from the canonical artifacts
+  (the interfaces from ABI-only artifacts); the module no longer compiles Solidity (no solc download).
+- The demo and the Hardhat tests deploy the canonical artifacts instead of compiling the sequencer sources.
+
+### Breaking
+- Java: the wrapper classes `Ownable` and `Ownable2Step` (OpenZeppelin base contracts) are no longer generated;
+  `ContractSequencer` and `SequencerRegistry` have the same ownership functions.
+
+See `docs/INTEGRATION.md`, section 10, for what to consider when upgrading.
+
+### Fixed
+- The Maven wrappers of 0.1.0 and 0.2.0 contained bytecode of the newest solc available at build time (0.8.39)
+  for its default EVM version (with `PUSH0` and `MCOPY`), different from the tested Hardhat build. A sequencer
+  deployed with them needs a chain with the Shanghai and Cancun upgrades, and the bytecode changed with every
+  new solc release. The bytecode is now fixed and runs on `paris` chains as well.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

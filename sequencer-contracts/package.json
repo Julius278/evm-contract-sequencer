@@ -9,15 +9,24 @@
   },
   "files": [
     "contracts/*.sol",
+    "artifacts/",
     "js/",
     "bin/",
     "README.md"
   ],
+  "scripts": {
+    "build:artifacts": "node scripts/build-artifacts.js",
+    "check:artifacts": "node scripts/build-artifacts.js --check"
+  },
   "dependencies": {
     "fast-xml-parser": "4.5.1"
   },
   "peerDependencies": {
     "@openzeppelin/contracts": "^5.1.0",
     "ethers": "^6.13.0"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "5.1.0",
+    "hardhat": "2.22.19"
   }
 }

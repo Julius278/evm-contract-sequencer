@@ -3,8 +3,8 @@ require("@nomicfoundation/hardhat-chai-matchers");
 require("hardhat-contract-sizer");
 
 // Product contracts (./contracts) are compiled by Maven (web3j-maven-plugin -> Java wrappers) and by
-// Hardhat (tests, local dev chain). The sequencer contracts come from the npm package
-// evm-contract-sequencer (../sequencer-contracts), see contracts/SequencerImports.sol.
+// Hardhat (tests, local dev chain). The sequencer contracts are deployed from the canonical artifacts of the
+// npm package evm-contract-sequencer (../sequencer-contracts/artifacts), see scripts/lib/system.js.
 module.exports = {
   solidity: {
     version: "0.8.28",
@@ -27,6 +27,7 @@ module.exports = {
   contractSizer: {
     runOnCompile: true,
     strict: true,
-    only: ["ContractSequencer", "SequencerXmlRenderer", "SequencerRegistry", "SmartBond", "SmartBondFactory", "SettlementToken"]
+    // the sequencer contracts are not compiled here (canonical artifacts of evm-contract-sequencer)
+    only: ["SmartBond", "SmartBondFactory", "SettlementToken"]
   }
 };

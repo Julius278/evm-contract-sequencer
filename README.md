@@ -38,7 +38,7 @@ dependency, deployment, and the AI skill that helps any AI assistant write the w
 
 | Module | Artifact | Reusable | Content |
 |---|---|---|---|
-| [`sequencer-contracts`](sequencer-contracts) | Maven `evm-contract-sequencer-contracts`, npm `evm-contract-sequencer` | yes | `IContractSequencer`, `ContractSequencer`, `SequencerXmlRenderer`, `ISequencerXmlRenderer`, `ISequencerReference`, `ISequencerRegistry`, `SequencerRegistry` (Solidity); web3j wrappers; Java `SequencerDeployer` / `WorkflowXmlParser` / `WorkflowPublisher`; JS `loadWorkflow` / `publishWorkflow`; CLI `sequencer-validate-workflow` |
+| [`sequencer-contracts`](sequencer-contracts) | Maven `evm-contract-sequencer-contracts`, npm `evm-contract-sequencer` | yes | `IContractSequencer`, `ContractSequencer`, `SequencerXmlRenderer`, `ISequencerXmlRenderer`, `ISequencerReference`, `ISequencerRegistry`, `SequencerRegistry` (Solidity) and their canonical artifacts (`artifacts/*.json`); web3j wrappers; Java `SequencerDeployer` / `WorkflowXmlParser` / `WorkflowPublisher`; JS `loadWorkflow` / `publishWorkflow` / `deployArtifact`; CLI `sequencer-validate-workflow` |
 | [`sequencer-spring-boot-starter`](sequencer-spring-boot-starter) | Maven `evm-contract-sequencer-spring-boot-starter` | yes | auto-configuration: REST endpoints `/api/contracts/{product}/steps`, `/sequencer`, `/api/registries/{registry}/sequencer-of/{target}`, `/api/calldata`; `SequencerClient` |
 | [`sequencer-demo`](sequencer-demo) | not published | example | SmartBond (ERC-6123 / `ISDC`) product, factory, settlement token; workflow XMLs; demo wallet endpoints; frontend; Hardhat tests and deployment scripts |
 | [`skills/sequencer-workflow-xml`](skills/sequencer-workflow-xml) | AI skill (plain Markdown, usable with any AI assistant, e.g. as Claude Code skill) | yes | instructions to generate and validate the workflow XML for a Solidity state-machine contract |
@@ -166,7 +166,7 @@ Prerequisites: Java 21, Maven, Node.js/npm. Built with Spring Boot 4.2 and web3j
 ```bash
 mvn install                                   # all modules (the demo runs npm install itself)
 cd sequencer-demo
-npm test                                      # Hardhat: product, sequencer, XML rendering, contract sizes (47 tests)
+npm test                                      # Hardhat: product, sequencer, XML rendering, contract sizes
 npm run node                                  # local chain (separate terminal)
 npm run deploy:demo                           # deployment -> sequencer-demo/target/demo-deployment.json
 cd .. && SEQUENCER_IT_RPC_URL=http://127.0.0.1:8545 mvn test   # + integration tests against the chain
@@ -178,31 +178,46 @@ and on pull requests:
 - **Maven job:** starts a Hardhat chain, deploys the demo system, then builds all modules with all unit
   and integration tests.
 
-The Solidity contracts are built automatically, like in
-[eth-web3j-java](https://github.com/Julius278/eth-web3j-java):
-1. Copy the sources to `target/contracts`.
-2. Widen the pragma.
-3. `web3j-maven-plugin` compiles them and generates the wrappers.
-4. Add the wrappers as sources.
+**One bytecode for all channels.** The sequencer contracts (`ContractSequencer`, `SequencerXmlRenderer`,
+`SequencerRegistry`) are compiled in one place only, with fixed settings: solc 0.8.28, optimizer 200 runs,
+**`viaIR`** and EVM **`paris`** (`sequencer-contracts/hardhat.config.js`). The result is committed as
+`sequencer-contracts/artifacts/*.json` (ABI, bytecode, compiler settings):
+
+```bash
+cd sequencer-contracts && npm install && npm run build:artifacts   # after every change of contracts/*.sol
+```
+
+- **Maven** generates the web3j wrappers from these files (`web3j-maven-plugin` with `abiSourceFiles`) and
+  compiles no Solidity for `sequencer-contracts`. The Java `SequencerDeployer` deploys exactly this bytecode.
+- **npm** ships them (`artifacts/`, `deployArtifact`), the **demo** and the Hardhat tests deploy them.
+- **CI** (job "Canonical contract artifacts") compiles again and fails if `artifacts/` is not up to date.
+- `viaIR` makes the sequencer about a third smaller and cheaper than the legacy code generator; `paris` avoids
+  `PUSH0`/`MCOPY`, so the contracts also run on chains without the Shanghai / Cancun upgrades.
+
+The demo product contracts are still built by Maven like in [eth-web3j-java](https://github.com/Julius278/eth-web3j-java):
+the sources are copied to `target/contracts`, the pragma is widened, and `web3j-maven-plugin` compiles them and
+generates the wrappers.
 
 The integration tests use the second demo bond in its initial state and walk the first bond through
 its lifecycle. Run `npm run deploy:demo` before running them again (not `mvn clean`, which deletes the
 deployment file).
 
 **Contract size check (EIP-170 / EIP-3860)**
-- `hardhat-contract-sizer` with `strict: true` fails the compilation if a contract exceeds 24,576 bytes.
-- `test/ContractSize.test.js` checks the artifacts and the deployed code, including the clones.
-- The `ContractSizeTest` classes check the Maven-compiled code.
+- `npm run build:artifacts` / `check:artifacts` fail if a sequencer contract exceeds 24,576 bytes.
+- `hardhat-contract-sizer` with `strict: true` fails the compilation of the demo contracts if one exceeds it.
+- `test/ContractSize.test.js` checks the artifacts and the deployed code, including the clones, and that the
+  deployed sequencer is exactly the canonical artifact.
+- The `ContractSizeTest` classes check the code in the Maven wrappers.
 - The integration test checks the deployed code via `eth_getCode`.
 
 Current sizes:
 
 | Contract | Size |
 |---|---|
-| ContractSequencer | 23.6 KiB |
+| ContractSequencer | 15.9 KiB (viaIR; 23.6 KiB with the legacy code generator) |
 | SequencerXmlRenderer | 15.2 KiB |
 | SmartBond | 14.6 KiB |
-| SequencerRegistry | 1.4 KiB |
+| SequencerRegistry | 1.3 KiB |
 | Factory | 2.1 KiB |
 | Token | 4.0 KiB |
 

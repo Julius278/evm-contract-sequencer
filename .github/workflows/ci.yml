@@ -16,6 +16,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  contracts:
+    name: Canonical contract artifacts (solc 0.8.28, viaIR, paris; EIP-170; up to date)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sequencer-contracts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sequencer-contracts/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Compile and compare with the committed artifacts/
+        run: npm run check:artifacts
+
   hardhat:
     name: Hardhat tests (contracts, sequencer, XML, contract sizes)
     runs-on: ubuntu-latest
