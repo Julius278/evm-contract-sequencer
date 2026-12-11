@@ -32,6 +32,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Compile and compare with the committed artifacts/
         run: npm run check:artifacts
+      - name: Known vulnerabilities in the runtime dependencies of the npm package
+        run: npm audit --omit=dev --audit-level=high
 
   hardhat:
     name: Hardhat tests (contracts, sequencer, XML, contract sizes)
@@ -88,6 +90,8 @@ jobs:
         env:
           SEQUENCER_IT_RPC_URL: http://127.0.0.1:8545
         run: mvn -B -ntp install
+      - name: Known vulnerabilities in the dependencies an application gets (osv.dev)
+        run: python3 .github/scripts/osv-check.py "$(mvn -B -ntp -q help:evaluate -Dexpression=project.version -DforceStdout)"
       - name: Test reports
         if: failure()
         uses: actions/upload-artifact@v7

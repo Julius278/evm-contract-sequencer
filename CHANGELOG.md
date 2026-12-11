@@ -9,6 +9,23 @@ Versions refer to the Maven artifacts `io.github.julius278:evm-contract-sequence
 
 ## [Unreleased]
 
+### Security
+- Maven: `evm-contract-sequencer-contracts` declares `com.fasterxml.jackson.core:jackson-core` directly (version from
+  the Spring Boot dependency management, currently 2.21.8). web3j core 6.1.0 brings 2.21.5 transitively
+  (tuweni-bytes → vertx-core), affected by CVE-2026-89425 / GHSA-7hhh-6rmp-j9qf and CVE-2026-89407 /
+  GHSA-p6pp-m3f8-5c89 (both denial of service, fixed in 2.21.7). Applications with the Spring Boot dependency
+  management already got a fixed version; applications without it got 2.21.5 with 0.1.0 to 0.3.0.
+- npm: `fast-xml-parser` 4.5.1 → 5.12.1 (GHSA-m7jm-9gc2-mpf2, GHSA-jmr7-xgp7-cmfj, GHSA-8gc5-j5rx-235r and
+  others; the workflow XML is written by the sequencer owner, but the CLI and `loadWorkflow` should not depend on
+  that). `ws` (dependency of the peer dependency `ethers` 6.17.0) is pinned to 8.23.2 via `overrides` for the
+  builds of this repository (GHSA-37g9-w4hg-h9qr); applications control their own `ethers` / `ws` version.
+
+### Added
+- CI checks known vulnerabilities: the runtime dependencies an application gets with the published Maven
+  artifacts, resolved like a consumer without our parent, against osv.dev (`.github/scripts/osv-check.py`,
+  accepted advisories in `.github/osv-ignore.txt`), and `npm audit --omit=dev` for the npm package. Both also run
+  before every release (the release workflow runs the CI).
+
 ## [0.3.0] - 2026-12-08
 
 ### Added

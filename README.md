@@ -176,7 +176,10 @@ cd .. && SEQUENCER_IT_RPC_URL=http://127.0.0.1:8545 mvn test   # + integration t
 and on pull requests:
 - **Hardhat job:** workflow XML validation, compilation with the EIP-170 size check, all Hardhat tests.
 - **Maven job:** starts a Hardhat chain, deploys the demo system, then builds all modules with all unit
-  and integration tests.
+  and integration tests, and checks the runtime dependencies an application gets with the published artifacts
+  against [osv.dev](https://osv.dev) (`.github/scripts/osv-check.py`; accepted advisories with reason in
+  `.github/osv-ignore.txt`).
+- **Contracts job:** canonical artifacts up to date, and `npm audit --omit=dev` for the npm package.
 
 **One bytecode for all channels.** The sequencer contracts (`ContractSequencer`, `SequencerXmlRenderer`,
 `SequencerRegistry`) are compiled in one place only, with fixed settings: solc 0.8.28, optimizer 200 runs,

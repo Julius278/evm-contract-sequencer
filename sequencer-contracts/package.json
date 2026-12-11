@@ -19,7 +19,7 @@
     "check:artifacts": "node scripts/build-artifacts.js --check"
   },
   "dependencies": {
-    "fast-xml-parser": "4.5.1"
+    "fast-xml-parser": "5.12.1"
   },
   "peerDependencies": {
     "@openzeppelin/contracts": "^5.1.0",
@@ -28,5 +28,8 @@
   "devDependencies": {
     "@openzeppelin/contracts": "5.1.0",
     "hardhat": "2.22.19"
+  },
+  "overrides": {
+    "ws": "8.23.2"
   }
 }

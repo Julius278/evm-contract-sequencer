@@ -1,0 +1,3 @@
+# Advisories accepted for the dependencies of the published artifacts (checked by .github/scripts/osv-check.py).
+# One advisory id per line (GHSA-... or CVE-...), with the reason as comment, e.g.:
+# GHSA-xxxx-xxxx-xxxx   # only reachable via ..., which the sequencer does not use; review on the next web3j release
