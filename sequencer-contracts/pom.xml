@@ -18,6 +18,15 @@
 			<groupId>org.web3j</groupId>
 			<artifactId>core</artifactId>
 		</dependency>
+		<!-- Not used directly: overrides jackson-core 2.21.5 that web3j core 6.1.0 brings in transitively
+		     (tuweni-bytes -> vertx-core), affected by CVE-2026-89425 and CVE-2026-89407 (fixed in 2.21.7).
+		     As a direct dependency it wins over the transitive one, also for applications without the Spring Boot
+		     dependency management; the version comes from the parent (Spring Boot). Remove once web3j / tuweni
+		     bring a fixed version themselves. -->
+		<dependency>
+			<groupId>com.fasterxml.jackson.core</groupId>
+			<artifactId>jackson-core</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>org.junit.jupiter</groupId>
 			<artifactId>junit-jupiter</artifactId>
